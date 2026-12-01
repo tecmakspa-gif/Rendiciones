@@ -44,7 +44,7 @@ import {getFirestore,collection,addDoc,getDocs,getDoc,doc,setDoc,updateDoc,delet
 /* ===== CONFIGURACIÓN: edita aquí ===== */
 const FIREBASE={apiKey:"AIzaSyCIQw5o4M53Ra592JDIQFqsQrgUlxzk_vo",authDomain:"rendiciones-c78bb.firebaseapp.com",projectId:"rendiciones-c78bb",appId:"1:284102642653:web:c0dffe2b884e7680a68434"};
 const ADMINS=["tecmak.spa@gmail.com"];            // jefatura (ven y revisan todo)
-const PROYECTOS=["TSS ENTEL / GESTEL","TIGO"];
+const PROYECTOS=["TSS ENTEL","GESTEL - TIGO"];
 const CATEGORIAS=["Alojamiento","Agua","Combustible","Peaje","Otro"];
 const REGIONES=["Arica y Parinacota","Tarapacá","Antofagasta","Atacama","Coquimbo","Valparaíso","Metropolitana","O'Higgins","Maule","Ñuble","Biobío","La Araucanía","Los Ríos","Los Lagos","Aysén","Magallanes"];
 const VIATICO_DIARIO=35000;                       // monto por día, editable al registrar
@@ -54,6 +54,8 @@ const app=initializeApp(FIREBASE),auth=getAuth(app),db=getFirestore(app),auth2=g
 const rutN=r=>r.replace(/[^0-9kK]/g,'').toLowerCase(),rutMail=r=>rutN(r)+'@tecmak.app';
 const rutOk=r=>{const n=rutN(r);if(n.length<8)return false;let t=0,m=2;for(const d of n.slice(0,-1).split('').reverse()){t+=d*m;m=m==7?2:m+1}const v=11-t%11;return(v==11?'0':v==10?'k':String(v))==n.slice(-1)};
 const rutF=r=>{const n=rutN(r);return n.slice(0,-1).replace(/\B(?=(\d{3})+$)/g,'.')+'-'+n.slice(-1).toUpperCase()};
+const rutLive=v=>{const n=rutN(v).slice(0,9);if(n.length<2)return n.toUpperCase();return n.slice(0,-1).replace(/\B(?=(\d{3})+$)/g,'.')+'-'+n.slice(-1).toUpperCase()};
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.name==='rut'){const f=rutLive(t.value);if(f!==t.value)t.value=f}});
 const $=s=>document.querySelector(s),esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $$=n=>'$'+Math.round(n||0).toLocaleString('es-CL'),sum=a=>a.reduce((s,x)=>s+(+x.monto||0),0),hoy=()=>new Date().toISOString().slice(0,10);
 const opts=(a,s,all)=>(all?`<option value="">${all}</option>`:'')+a.map(x=>{const v=Array.isArray(x)?x[0]:x,l=Array.isArray(x)?x[1]:x;return `<option value="${esc(v)}" ${v==s?'selected':''}>${esc(l)}</option>`}).join('');
