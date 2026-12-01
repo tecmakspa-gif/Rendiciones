@@ -43,7 +43,7 @@ import {getFirestore,collection,addDoc,getDocs,getDoc,doc,setDoc,updateDoc,delet
 
 /* ===== CONFIGURACIÓN: edita aquí ===== */
 const FIREBASE={apiKey:"AIzaSyCIQw5o4M53Ra592JDIQFqsQrgUlxzk_vo",authDomain:"rendiciones-c78bb.firebaseapp.com",projectId:"rendiciones-c78bb",appId:"1:284102642653:web:c0dffe2b884e7680a68434"};
-const ADMINS=["tecmak.spa@gmail.com"];            // jefatura (ven y revisan todo)
+const ADMINS=[];            // jefatura (ven y revisan todo)
 const PROYECTOS=["TSS ENTEL","GESTEL - TIGO"];
 const CATEGORIAS=["Alojamiento","Agua","Combustible","Peaje","Otro"];
 const REGIONES=["Arica y Parinacota","Tarapacá","Antofagasta","Atacama","Coquimbo","Valparaíso","Metropolitana","O'Higgins","Maule","Ñuble","Biobío","La Araucanía","Los Ríos","Los Lagos","Aysén","Magallanes"];
@@ -59,7 +59,9 @@ document.addEventListener('input',e=>{const t=e.target;if(t&&t.name==='rut'){con
 const $=s=>document.querySelector(s),esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $$=n=>'$'+Math.round(n||0).toLocaleString('es-CL'),sum=a=>a.reduce((s,x)=>s+(+x.monto||0),0),hoy=()=>new Date().toISOString().slice(0,10);
 const opts=(a,s,all)=>(all?`<option value="">${all}</option>`:'')+a.map(x=>{const v=Array.isArray(x)?x[0]:x,l=Array.isArray(x)?x[1]:x;return `<option value="${esc(v)}" ${v==s?'selected':''}>${esc(l)}</option>`}).join('');
-let D={gastos:[],fondos:[],viaticos:[],usuarios:[]},me,admin=false,myName='',tab='',F={};
+let D={gastos:[],fondos:[],viaticos:[],usuarios:[]},me,admin=false,canAdm=false,canTrab=false,myName='',tab='',F={};
+const ROLES=[['trabajador','Solo panel trabajador'],['admin','Solo panel administrador'],['ambos','Ambos paneles']];
+const TR=()=>D.usuarios.filter(u=>(u.rol||'trabajador')!='admin');
 let VIA=VIATICO_DIARIO,LAST=[];
 const nom=e=>D.usuarios.find(u=>u.id==e)?.nombre||e;
 
@@ -71,20 +73,21 @@ async function load(){
 }
 onAuthStateChanged(auth,async u=>{
   me=u;$('#out').hidden=!u;$('#who').textContent=u?u.email:'';
-  if(!u){$('#nav').innerHTML='';$('#app').innerHTML=`<div class="center"><h2>Rendiciones Tecmak</h2><form class="card" style="max-width:340px;margin:0 auto 14px;text-align:left" onsubmit="Li(event)"><label>RUT</label><input name="rut" placeholder="12.345.678-9" autocomplete="username" required><label>Clave</label><input name="clave" type="password" autocomplete="current-password" required><p><button style="width:100%">Ingresar</button></p></form><button class="sec" id="in">Jefatura: ingresar con Google</button></div>`;$('#in').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());return}
-  const em=u.email.toLowerCase();admin=ADMINS.map(a=>a.toLowerCase()).includes(em);myName=u.displayName||em;
-  if(!admin){const s=await getDoc(doc(db,'usuarios',em));if(!s.exists()){$('#nav').innerHTML='';$('#app').innerHTML='<div class="center"><h2>Sin acceso</h2><p class="muted">Tu RUT no está registrado. Pide a la jefatura que te agregue.</p></div>';return}myName=s.data().nombre}
-  $('#who').textContent=admin?u.email:myName;
+  if(!u){$('#nav').innerHTML='';$('#app').innerHTML=`<div class="center"><h2>Rendiciones Tecmak</h2><form class="card" style="max-width:340px;margin:0 auto 14px;text-align:left" onsubmit="Li(event)"><label>RUT</label><input name="rut" placeholder="12.345.678-9" autocomplete="username" required><label>Clave</label><input name="clave" type="password" autocomplete="current-password" required><p><button style="width:100%">Ingresar</button></p></form></div>`;return}
+  const em=u.email.toLowerCase(),sup=ADMINS.map(a=>a.toLowerCase()).includes(em);myName=u.displayName||em;let rol='admin';
+  if(!sup){const s=await getDoc(doc(db,'usuarios',em));if(!s.exists()){$('#nav').innerHTML='';$('#app').innerHTML='<div class="center"><h2>Sin acceso</h2><p class="muted">Tu RUT no está registrado. Pide a la jefatura que te agregue.</p></div>';return}myName=s.data().nombre;rol=s.data().rol||'trabajador'}
+  canAdm=rol=='admin'||rol=='ambos';canTrab=rol=='trabajador'||rol=='ambos';admin=canAdm;
+  $('#who').textContent=sup?u.email:myName;
   tab=admin?'bol':'car';await load();draw();
 });
 $('#out').onclick=()=>signOut(auth);
 
 const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['res','Resumen'],['fon','Fondos y saldos'],['via','Viáticos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
 function draw(){
-  $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('');
+  $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('')+(canAdm&&canTrab?`<button class="sec" onclick="Sw()">${admin?'Ir a mi panel de trabajador':'Ir al panel de administrador'}</button>`:'');
   $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),res:vRes,fon:vFon,via:vVia,tra:vTra})[tab]();
 }
-window.T=k=>{tab=k;draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
+window.T=k=>{tab=k;draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
 window.Z=id=>{$('#lb img').src=D.gastos.find(g=>g.id==id).foto;$('#lb').style.display='flex'};
 
 /* ---------- Trabajador ---------- */
@@ -114,7 +117,7 @@ ${adm?`<div class="acts"><button class="ok" onclick="Es('${g.id}','aprobado')">A
 window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});await load();draw()};
 window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));await load();draw()}};
 function vLista(tipo){const a=D.gastos.filter(g=>g.doc==tipo&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c));LAST=a;
-  return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(D.usuarios.map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
+  return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(TR().map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
 <div><label>Proyecto</label><select onchange="Fl('p',this.value)">${opts(PROYECTOS,F.p,'Todos')}</select></div>
 <div><label>Región</label><select onchange="Fl('r',this.value)">${opts(REGIONES,F.r,'Todas')}</select></div>
 <div><label>Estado</label><select onchange="Fl('e',this.value)">${opts(['pendiente','aprobado','observado'],F.e,'Todos')}</select></div>
@@ -126,17 +129,17 @@ function vLista(tipo){const a=D.gastos.filter(g=>g.doc==tipo&&(!F.t||g.email==F.
 function agrupa(a,k){const m={};a.forEach(x=>m[k(x)]=(m[k(x)]||0)+(+x.monto||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])}
 const tbl=(t,rows)=>`<div class="card"><h2>${t}</h2><table>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${$$(r[1])}</td></tr>`).join('')||'<tr><td class="muted">Sin datos</td></tr>'}</table></div>`;
 function vRes(){const b=D.gastos.filter(g=>g.doc=='Boleta'),f=D.gastos.filter(g=>g.doc=='Factura');
-  const vi=D.viaticos;const cuerpo=D.usuarios.map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado')),d=sum(D.fondos.filter(x=>x.email==u.id));
+  const vi=D.viaticos;const cuerpo=TR().map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado')),d=sum(D.fondos.filter(x=>x.email==u.id));
     return `<tr><td>${esc(u.nombre)}</td><td class="n">${$$(d)}</td><td class="n">${$$(r)}</td><td class="n"><b>${$$(d-r)}</b></td><td class="n">${$$(sum(vi.filter(x=>x.email==u.id)))}</td></tr>`}).join('');
   return `<div class="kpis"><div><b>${b.length} · ${$$(sum(b))}</b><span>Boletas (contabilidad manual)</span></div><div><b>${f.length} · ${$$(sum(f))}</b><span>Facturas (van al SII)</span></div><div><b>${$$(sum(vi))}</b><span>Viáticos pagados</span></div></div>
 <div class="card"><h2>Saldo por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Saldo</th><th class="n">Viáticos</th></tr>${cuerpo}</table></div></div>`
   +tbl('Gasto rendido por región',agrupa(D.gastos,g=>g.region))+tbl('Gasto rendido por proyecto',agrupa(D.gastos,g=>g.proyecto))+tbl('Gasto rendido por categoría',agrupa(D.gastos,g=>g.categoria))+tbl('Viáticos por región',agrupa(vi,g=>g.region))}
 
 /* ---------- Fondos, viáticos, trabajadores (jefatura) ---------- */
-const selTrab=()=>`<select name="email" required>${opts(D.usuarios.map(u=>[u.id,u.nombre]))}</select>`;
+const selTrab=()=>`<select name="email" required>${opts(TR().map(u=>[u.id,u.nombre]))}</select>`;
 const sg=n=>(n<0?'−':'')+$$(Math.abs(n));
 function saldos(p){const G=D.gastos.filter(g=>g.estado!='observado'&&(!p||g.proyecto==p)),Fo=D.fondos.filter(f=>!p||f.proyecto==p);
-  return D.usuarios.map(u=>({u,d:sum(Fo.filter(x=>x.email==u.id)),r:sum(G.filter(x=>x.email==u.id))})).filter(x=>x.d||x.r).map(x=>({...x,s:x.d-x.r}))}
+  return TR().map(u=>({u,d:sum(Fo.filter(x=>x.email==u.id)),r:sum(G.filter(x=>x.email==u.id))})).filter(x=>x.d||x.r).map(x=>({...x,s:x.d-x.r}))}
 const etq=s=>s>0?'<span class="est aprobado">A favor</span>':s<0?'<span class="est observado">En contra</span>':'<span class="est">Cuadrado</span>';
 function vFon(){const p=F.fp||'',a=saldos(p),d=a.reduce((t,x)=>t+x.d,0),r=a.reduce((t,x)=>t+x.r,0);
   return `<form class="card" onsubmit="Sx(event,'fondos')"><h2>Registrar depósito (fondo por rendir)</h2><div class="row"><div><label>Trabajador</label>${selTrab()}</div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
@@ -154,18 +157,19 @@ const lista2=(a,col,t)=>`<div class="card">${a.map(x=>`<div class="it"><div styl
 window.Sx=async(e,col)=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
   if(col=='viaticos'){v.dias=+v.dias;v.tarifa=+v.tarifa;v.monto=v.dias*v.tarifa}else v.monto=+v.monto;
   await addDoc(collection(db,col),v);await load();draw()};
+window.Rl=async(id,rol)=>{await updateDoc(doc(db,'usuarios',id),{rol});await load();draw()};
 window.Ex=async(col,id)=>{if(confirm('¿Eliminar registro?')){await deleteDoc(doc(db,col,id));await load();draw()}};
 window.Sv=async()=>{VIA=+$('#via').value||0;await setDoc(doc(db,'config','general'),{viatico:VIA});draw()};
 window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='tecmak_'+t.toLowerCase()+'s_'+hoy()+'.csv';a.click()};
-function vTra(){return `<form class="card" onsubmit="St(event)"><h2>Agregar trabajador</h2><div class="row"><div><label>RUT</label><input name="rut" placeholder="12.345.678-9" required></div><div><label>Nombre</label><input name="nombre" required></div><div><label>Cargo</label><input name="cargo"></div><div><label>Clave inicial (opcional)</label><input name="clave" minlength="6" placeholder="Vacío = su RUT sin puntos y con guion"></div></div><p><button>Crear acceso</button></p><small class="muted">Si dejas la clave vacía, será su RUT sin puntos y con guion (ej. 12345678-5). Entrega al trabajador su RUT y su clave. Si el RUT ya existe, la clave no cambia.</small></form>
-<div class="card">${D.usuarios.map(u=>`<div class="it"><div style="flex:1"><b>${esc(u.nombre)}</b><br><small>${esc(u.rut||'')} ${u.cargo?'· '+esc(u.cargo):''}</small></div><button class="sec" onclick="Ex('usuarios','${esc(u.id)}')">Quitar acceso</button></div>`).join('')||'<p class="muted">Aún no hay trabajadores.</p>'}</div>`}
+function vTra(){return `<form class="card" onsubmit="St(event)"><h2>Agregar trabajador</h2><div class="row"><div><label>RUT</label><input name="rut" placeholder="12.345.678-9" required></div><div><label>Nombre</label><input name="nombre" required></div><div><label>Cargo</label><input name="cargo"></div><div><label>Clave inicial (opcional)</label><input name="clave" minlength="6" placeholder="Vacío = su RUT sin puntos y con guion"></div><div><label>Acceso</label><select name="rol">${opts(ROLES)}</select></div></div><p><button>Crear acceso</button></p><small class="muted">Si dejas la clave vacía, será su RUT sin puntos y con guion (ej. 12345678-5). Entrega al trabajador su RUT y su clave. Si el RUT ya existe, la clave no cambia.</small></form>
+<div class="card">${D.usuarios.map(u=>`<div class="it"><div style="flex:1"><b>${esc(u.nombre)}</b><br><small>${esc(u.rut||'')} ${u.cargo?'· '+esc(u.cargo):''}</small></div><select onchange="Rl('${esc(u.id)}',this.value)">${ROLES.map(([k,l])=>`<option value="${k}" ${(u.rol||'trabajador')==k?'selected':''}>${l}</option>`).join('')}</select> <button class="sec" onclick="Ex('usuarios','${esc(u.id)}')">Quitar acceso</button></div>`).join('')||'<p class="muted">Aún no hay trabajadores.</p>'}</div>`}
 window.St=async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),b=f.querySelector('button');
   if(!rutOk(v.rut))return alert('El RUT no es válido.');v.clave=(v.clave||'').trim()||(rutN(v.rut).slice(0,-1)+'-'+rutN(v.rut).slice(-1).toUpperCase());if(v.clave.length<6)return alert('La clave debe tener al menos 6 caracteres.');
   b.disabled=true;const id=rutMail(v.rut);
   try{try{await createUserWithEmailAndPassword(auth2,id,v.clave)}catch(x){if(x.code!='auth/email-already-in-use')throw x}
-    await signOut(auth2);await setDoc(doc(db,'usuarios',id),{nombre:v.nombre.trim(),rut:rutF(v.rut),cargo:v.cargo.trim()});await load();draw()}
+    await signOut(auth2);await setDoc(doc(db,'usuarios',id),{nombre:v.nombre.trim(),rut:rutF(v.rut),cargo:v.cargo.trim(),rol:v.rol||'trabajador'});await load();draw()}
   catch(x){alert('No se pudo crear el acceso: '+x.message);b.disabled=false}};
 window.Li=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));try{await signInWithEmailAndPassword(auth,rutMail(v.rut),v.clave)}catch(x){alert('RUT o clave incorrectos.')}};
 window.Cc=async()=>{const p=$('#nc').value;if(p.length<6)return alert('Mínimo 6 caracteres.');try{await updatePassword(auth.currentUser,p);$('#nc').value='';alert('Clave cambiada.')}catch(x){alert(x.code=='auth/requires-recent-login'?'Cierra sesión, vuelve a entrar y repite.':x.message)}};
