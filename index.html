@@ -49,7 +49,7 @@ import {getFirestore,collection,addDoc,getDocs,getDoc,doc,setDoc,updateDoc,delet
 /* ===== CONFIGURACIÓN: edita aquí ===== */
 const FIREBASE={apiKey:"AIzaSyCIQw5o4M53Ra592JDIQFqsQrgUlxzk_vo",authDomain:"rendiciones-c78bb.firebaseapp.com",projectId:"rendiciones-c78bb",appId:"1:284102642653:web:c0dffe2b884e7680a68434"};
 const ADMINS=[];            // jefatura (ven y revisan todo)
-const DRIVE_URL='';   // pega aquí la URL de la aplicación web de Apps Script (termina en /exec)
+const DRIVE_URL='https://script.google.com/macros/s/AKfycbzT1rruOCjRfgjUkfZN76rCNNNxo9bdz8onYl8Vxh4aDBCb224T_68uBtNucZtpT_ix/exec';   // pega aquí la URL de la aplicación web de Apps Script (termina en /exec)
 const DRIVE_TOKEN='tecmak-lcXNLLsJiwSOCB4mno5wZDnz';
 const toDrive=d=>{if(!DRIVE_URL)return;try{fetch(DRIVE_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({token:DRIVE_TOKEN,...d})}).catch(()=>{})}catch(e){}};
 const PROYECTOS=["TSS ENTEL","GESTEL - TIGO"];
