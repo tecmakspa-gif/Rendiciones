@@ -114,8 +114,8 @@ function vCar(){return `<form class="card" onsubmit="Sg(event)"><h2>Cargar gasto
 window.Ot=s=>{const d=$('#otro'),i=d.querySelector('input');d.style.display=s.value=='Otro'?'block':'none';i.required=s.value=='Otro';if(s.value!='Otro')i.value=''};
 window.Sg=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Guardando…';
   try{const foto=await comprimir(f.foto.files[0]),v=Object.fromEntries(new FormData(f));delete v.foto;v.detalle=v.categoria=='Otro'?(v.detalle||'').trim():'';
-    await addDoc(collection(db,'gastos'),{...v,monto:+v.monto,foto,email:me.email.toLowerCase(),nombre:myName,estado:'pendiente',creado:Date.now()});
-    toDrive({accion:'boleta',nombre:myName,fecha:v.fecha,doc:v.doc,categoria:v.categoria,detalle:v.detalle,monto:+v.monto,folio:v.folio,foto});
+    const ref=await addDoc(collection(db,'gastos'),{...v,monto:+v.monto,foto,email:me.email.toLowerCase(),nombre:myName,estado:'pendiente',creado:Date.now()});
+    toDrive({accion:'boleta',id:ref.id,nombre:myName,fecha:v.fecha,proyecto:v.proyecto,region:v.region,doc:v.doc,categoria:v.categoria,detalle:v.detalle,monto:+v.monto,folio:v.folio,nota:v.nota,foto});
     await load();tab='mis';draw()}catch(x){alert('No se pudo guardar: '+x.message);b.disabled=false;b.textContent='Guardar gasto'}};
 const comprimir=file=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};i.src=URL.createObjectURL(file)});
 function vMis(){const rend=sum(D.gastos.filter(g=>g.estado!='observado')),dep=sum(D.fondos);
@@ -125,8 +125,8 @@ function vMis(){const rend=sum(D.gastos.filter(g=>g.estado!='observado')),dep=su
 function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img src="${g.foto}" alt="" onclick="Z('${g.id}')"><div style="flex:1"><b>${$$(g.monto)}</b> ${esc(g.categoria)}${g.detalle?': '+esc(g.detalle):''} <span class="est ${g.estado}">${g.estado}</span><br>
 <small>${g.fecha} · ${esc(g.doc||'')} · ${adm?esc(g.nombre)+' · ':''}${esc(g.proyecto)} · ${esc(g.region)}${g.folio?' · folio '+esc(g.folio):''}${g.nota?'<br>'+esc(g.nota):''}</small>
 ${adm?`<div class="acts"><button class="ok" onclick="Es('${g.id}','aprobado')">Aprobar</button><button class="bad" onclick="Es('${g.id}','observado')">Observar</button><button class="sec" onclick="El('${g.id}')">Eliminar</button></div>`:''}</div></div>`).join('')||'<p class="muted">Aún no hay gastos cargados.</p>'}</div>`}
-window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});await load();draw()};
-window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));await load();draw()}};
+window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});toDrive({accion:'estado',id,estado});await load();draw()};
+window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));toDrive({accion:'estado',id,estado:'eliminado'});await load();draw()}};
 function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c));LAST=a;
   return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(TR().map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
 <div><label>Proyecto</label><select onchange="Fl('p',this.value)">${opts(PROYECTOS,F.p,'Todos')}</select></div>
