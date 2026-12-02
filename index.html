@@ -2,6 +2,11 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tecmak · Rendiciones</title>
+<meta name="theme-color" content="#251d75">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Rendiciones">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#271C75;--steel:#5E6482;--paper:#F3F5F7;--card:#fff;--line:#D9DFE5;--acc:#EEDC1A;--ok:#2E7D5B;--bad:#B3412F}
@@ -44,8 +49,11 @@ import {getFirestore,collection,addDoc,getDocs,getDoc,doc,setDoc,updateDoc,delet
 /* ===== CONFIGURACIÓN: edita aquí ===== */
 const FIREBASE={apiKey:"AIzaSyCIQw5o4M53Ra592JDIQFqsQrgUlxzk_vo",authDomain:"rendiciones-c78bb.firebaseapp.com",projectId:"rendiciones-c78bb",appId:"1:284102642653:web:c0dffe2b884e7680a68434"};
 const ADMINS=[];            // jefatura (ven y revisan todo)
+const DRIVE_URL='';   // pega aquí la URL de la aplicación web de Apps Script (termina en /exec)
+const DRIVE_TOKEN='tecmak-lcXNLLsJiwSOCB4mno5wZDnz';
+const toDrive=d=>{if(!DRIVE_URL)return;try{fetch(DRIVE_URL,{method:'POST',mode:'no-cors',body:JSON.stringify({token:DRIVE_TOKEN,...d})}).catch(()=>{})}catch(e){}};
 const PROYECTOS=["TSS ENTEL","GESTEL - TIGO"];
-const CATEGORIAS=["Alojamiento","Agua","Combustible","Peaje","Otro"];
+const CATEGORIAS=["Alojamiento","Alimentación","Agua","Combustible","Peaje","Estacionamiento","Transporte / pasajes","Materiales y herramientas","Lavado de vehículo","Mantención / reparación","Otro"];
 const REGIONES=["Arica y Parinacota","Tarapacá","Antofagasta","Atacama","Coquimbo","Valparaíso","Metropolitana","O'Higgins","Maule","Ñuble","Biobío","La Araucanía","Los Ríos","Los Lagos","Aysén","Magallanes"];
 const VIATICO_DIARIO=35000;                       // monto por día, editable al registrar
 /* ====================================== */
@@ -73,7 +81,7 @@ async function load(){
 }
 onAuthStateChanged(auth,async u=>{
   me=u;$('#out').hidden=!u;$('#who').textContent=u?u.email:'';
-  if(!u){$('#nav').innerHTML='';$('#app').innerHTML=`<div class="center"><h2>Rendiciones Tecmak</h2><form class="card" style="max-width:340px;margin:0 auto 14px;text-align:left" onsubmit="Li(event)"><label>RUT</label><input name="rut" placeholder="12.345.678-9" autocomplete="username" required><label>Clave</label><input name="clave" type="password" autocomplete="current-password" required><p><button style="width:100%">Ingresar</button></p></form></div>`;return}
+  if(!u){$('#nav').innerHTML='';$('#app').innerHTML=`<div class="center"><img alt="Tecmak" src="${$('#logo').src}" style="height:84px;border-radius:8px;margin-bottom:10px"><h2>Rendiciones Tecmak</h2><form class="card" style="max-width:340px;margin:0 auto 14px;text-align:left" onsubmit="Li(event)"><label>RUT</label><input name="rut" placeholder="12.345.678-9" autocomplete="username" required><label>Clave</label><input name="clave" type="password" autocomplete="current-password" required><p><button style="width:100%">Ingresar</button></p></form></div>`;return}
   const em=u.email.toLowerCase(),sup=ADMINS.map(a=>a.toLowerCase()).includes(em);myName=u.displayName||em;let rol='admin';
   if(!sup){const s=await getDoc(doc(db,'usuarios',em));if(!s.exists()){$('#nav').innerHTML='';$('#app').innerHTML='<div class="center"><h2>Sin acceso</h2><p class="muted">Tu RUT no está registrado. Pide a la jefatura que te agregue.</p></div>';return}myName=s.data().nombre;rol=s.data().rol||'trabajador'}
   canAdm=rol=='admin'||rol=='ambos';canTrab=rol=='trabajador'||rol=='ambos';admin=canAdm;
@@ -82,10 +90,10 @@ onAuthStateChanged(auth,async u=>{
 });
 $('#out').onclick=()=>signOut(auth);
 
-const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['res','Resumen'],['fon','Fondos y saldos'],['via','Viáticos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
+const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['fon','Fondos y saldos'],['via','Viáticos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
 function draw(){
   $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('')+(canAdm&&canTrab?`<button class="sec" onclick="Sw()">${admin?'Ir a mi panel de trabajador':'Ir al panel de administrador'}</button>`:'');
-  $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),res:vRes,fon:vFon,via:vVia,tra:vTra})[tab]();
+  $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,fon:vFon,via:vVia,tra:vTra})[tab]();
 }
 window.T=k=>{tab=k;draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
 window.Z=id=>{$('#lb img').src=D.gastos.find(g=>g.id==id).foto;$('#lb').style.display='flex'};
@@ -96,34 +104,37 @@ function vCar(){return `<form class="card" onsubmit="Sg(event)"><h2>Cargar gasto
 <div><label>Región</label><select name="region" required>${opts(REGIONES)}</select></div>
 <div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div></div>
 <label>Tipo de documento</label><div class="seg"><label><input type="radio" name="doc" value="Boleta" checked><span>Boleta</span></label><label><input type="radio" name="doc" value="Factura"><span>Factura</span></label></div>
-<div class="row"><div><label>Categoría</label><select name="categoria">${opts(CATEGORIAS)}</select></div>
+<div class="row"><div><label>Categoría</label><select name="categoria" onchange="Ot(this)">${opts(CATEGORIAS)}</select></div>
 <div><label>N° de folio</label><input name="folio" inputmode="numeric"></div>
 <div><label>Monto ($)</label><input name="monto" type="number" min="1" inputmode="numeric" required></div></div>
+<div id="otro" style="display:none"><label>Detalle: ¿qué gasto es?</label><input name="detalle" maxlength="80" placeholder="Ej.: reparación de neumático"></div>
 <label>Foto del documento</label><input type="file" name="foto" accept="image/*" capture="environment" required>
 <label>Nota (opcional)</label><input name="nota" maxlength="140">
 <p><button>Guardar gasto</button></p></form>`}
+window.Ot=s=>{const d=$('#otro'),i=d.querySelector('input');d.style.display=s.value=='Otro'?'block':'none';i.required=s.value=='Otro';if(s.value!='Otro')i.value=''};
 window.Sg=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Guardando…';
-  try{const foto=await comprimir(f.foto.files[0]),v=Object.fromEntries(new FormData(f));delete v.foto;
+  try{const foto=await comprimir(f.foto.files[0]),v=Object.fromEntries(new FormData(f));delete v.foto;v.detalle=v.categoria=='Otro'?(v.detalle||'').trim():'';
     await addDoc(collection(db,'gastos'),{...v,monto:+v.monto,foto,email:me.email.toLowerCase(),nombre:myName,estado:'pendiente',creado:Date.now()});
+    toDrive({accion:'boleta',nombre:myName,fecha:v.fecha,doc:v.doc,categoria:v.categoria,detalle:v.detalle,monto:+v.monto,folio:v.folio,foto});
     await load();tab='mis';draw()}catch(x){alert('No se pudo guardar: '+x.message);b.disabled=false;b.textContent='Guardar gasto'}};
 const comprimir=file=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};i.src=URL.createObjectURL(file)});
 function vMis(){const rend=sum(D.gastos.filter(g=>g.estado!='observado')),dep=sum(D.fondos);
-  return `<div class="kpis"><div><b>${$$(dep)}</b><span>Fondos depositados</span></div><div><b>${$$(rend)}</b><span>Rendido</span></div><div><b>${$$(dep-rend)}</b><span>Saldo por rendir</span></div></div>`+items(D.gastos,false)+`<div class="card"><h2>Cambiar mi clave</h2><input id="nc" type="password" minlength="6" placeholder="Nueva clave (mínimo 6 caracteres)"><p><button class="sec" onclick="Cc()">Cambiar clave</button></p></div>`}
+  return `<div class="kpis"><div><b>${$$(dep)}</b><span>Fondos depositados</span></div><div><b>${$$(rend)}</b><span>Rendido</span></div><div><b>${$$(dep-rend)}</b><span>Saldo por rendir</span></div></div>`+`<p><button onclick="Pd(this,'mis')">Descargar mi rendición (PDF con fotos)</button></p>`+items(D.gastos,false)+`<div class="card"><h2>Cambiar mi clave</h2><input id="nc" type="password" minlength="6" placeholder="Nueva clave (mínimo 6 caracteres)"><p><button class="sec" onclick="Cc()">Cambiar clave</button></p></div>`}
 
 /* ---------- Listas de boletas / facturas ---------- */
-function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img src="${g.foto}" alt="" onclick="Z('${g.id}')"><div style="flex:1"><b>${$$(g.monto)}</b> ${esc(g.categoria)} <span class="est ${g.estado}">${g.estado}</span><br>
-<small>${g.fecha} · ${adm?esc(g.nombre)+' · ':''}${esc(g.proyecto)} · ${esc(g.region)}${g.folio?' · folio '+esc(g.folio):''}${g.nota?'<br>'+esc(g.nota):''}</small>
+function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img src="${g.foto}" alt="" onclick="Z('${g.id}')"><div style="flex:1"><b>${$$(g.monto)}</b> ${esc(g.categoria)}${g.detalle?': '+esc(g.detalle):''} <span class="est ${g.estado}">${g.estado}</span><br>
+<small>${g.fecha} · ${esc(g.doc||'')} · ${adm?esc(g.nombre)+' · ':''}${esc(g.proyecto)} · ${esc(g.region)}${g.folio?' · folio '+esc(g.folio):''}${g.nota?'<br>'+esc(g.nota):''}</small>
 ${adm?`<div class="acts"><button class="ok" onclick="Es('${g.id}','aprobado')">Aprobar</button><button class="bad" onclick="Es('${g.id}','observado')">Observar</button><button class="sec" onclick="El('${g.id}')">Eliminar</button></div>`:''}</div></div>`).join('')||'<p class="muted">Aún no hay gastos cargados.</p>'}</div>`}
 window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});await load();draw()};
 window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));await load();draw()}};
-function vLista(tipo){const a=D.gastos.filter(g=>g.doc==tipo&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c));LAST=a;
+function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c));LAST=a;
   return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(TR().map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
 <div><label>Proyecto</label><select onchange="Fl('p',this.value)">${opts(PROYECTOS,F.p,'Todos')}</select></div>
 <div><label>Región</label><select onchange="Fl('r',this.value)">${opts(REGIONES,F.r,'Todas')}</select></div>
 <div><label>Estado</label><select onchange="Fl('e',this.value)">${opts(['pendiente','aprobado','observado'],F.e,'Todos')}</select></div>
 <div><label>Categoría</label><select onchange="Fl('c',this.value)">${opts(CATEGORIAS,F.c,'Todas')}</select></div>
 <div><label>Mes</label><input type="month" value="${F.m||''}" onchange="Fl('m',this.value)"></div></div></div>
-<div class="kpis"><div><b>${a.length}</b><span>${tipo.toLowerCase()}s</span></div><div><b>${$$(sum(a))}</b><span>Total ${tipo.toLowerCase()}s</span></div></div><p><button class="sec" onclick="Xp('${tipo}')">Descargar planilla (CSV)</button></p>`+items(a,true)}
+<div class="kpis"><div><b>${a.length}</b><span>${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div><div><b>${$$(sum(a))}</b><span>Total ${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div></div><p><button onclick="Pd(this)">Descargar PDF con fotos</button> <button class="sec" onclick="Xp('${tipo}')">Descargar planilla (CSV)</button></p>`+items(a,true)}
 
 /* ---------- Resumen ---------- */
 function agrupa(a,k){const m={};a.forEach(x=>m[k(x)]=(m[k(x)]||0)+(+x.monto||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])}
@@ -140,14 +151,14 @@ const selTrab=()=>`<select name="email" required>${opts(TR().map(u=>[u.id,u.nomb
 const sg=n=>(n<0?'−':'')+$$(Math.abs(n));
 function saldos(p){const G=D.gastos.filter(g=>g.estado!='observado'&&(!p||g.proyecto==p)),Fo=D.fondos.filter(f=>!p||f.proyecto==p);
   return TR().map(u=>({u,d:sum(Fo.filter(x=>x.email==u.id)),r:sum(G.filter(x=>x.email==u.id))})).filter(x=>x.d||x.r).map(x=>({...x,s:x.d-x.r}))}
-const etq=s=>s>0?'<span class="est aprobado">A favor</span>':s<0?'<span class="est observado">En contra</span>':'<span class="est">Cuadrado</span>';
+const etq=s=>s>0?'<span class="est observado">En contra del trabajador</span>':s<0?'<span class="est aprobado">A favor del trabajador</span>':'<span class="est">Cuadrado</span>';
 function vFon(){const p=F.fp||'',a=saldos(p),d=a.reduce((t,x)=>t+x.d,0),r=a.reduce((t,x)=>t+x.r,0);
   return `<form class="card" onsubmit="Sx(event,'fondos')"><h2>Registrar depósito (fondo por rendir)</h2><div class="row"><div><label>Trabajador</label>${selTrab()}</div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
 <div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Fecha del depósito</label><input type="date" name="fecha" value="${hoy()}" required></div></div><p><button>Guardar depósito</button></p></form>
 <div class="card"><label style="margin-top:0">Ver saldos de</label><select onchange="Fl('fp',this.value)">${opts(PROYECTOS,p,'Todos los proyectos')}</select></div>
-<div class="kpis"><div><b>${$$(d)}</b><span>Total depositado</span></div><div><b>${$$(r)}</b><span>Total rendido</span></div><div><b>${sg(d-r)}</b><span>${d-r>0?'Saldo a favor':d-r<0?'Saldo en contra':'Saldo cuadrado'}</span></div></div>
+<div class="kpis"><div><b>${$$(d)}</b><span>Total depositado</span></div><div><b>${$$(r)}</b><span>Total rendido</span></div><div><b>${sg(d-r)}</b><span>${d-r>0?'Saldo por rendir (en contra del trabajador)':d-r<0?'Saldo a favor del trabajador':'Saldo cuadrado'}</span></div></div>
 <div class="card"><h2>Saldo por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Saldo</th><th></th></tr>${a.map(x=>`<tr><td>${esc(x.u.nombre)}</td><td class="n">${$$(x.d)}</td><td class="n">${$$(x.r)}</td><td class="n"><b>${sg(x.s)}</b></td><td>${etq(x.s)}</td></tr>`).join('')||'<tr><td class="muted">Sin movimientos</td></tr>'}</table></div>
-<small class="muted">Saldo = depositado − rendido. No cuenta lo observado. A favor: aún tiene plata por rendir. En contra: rindió más de lo depositado.</small></div>`
+<small class="muted">Saldo = depositado − rendido. No cuenta lo observado. En contra del trabajador: aún tiene dinero por rendir. A favor del trabajador: rindió más de lo depositado y la empresa le debe la diferencia.</small></div>`
   +lista2(D.fondos.filter(f=>!p||f.proyecto==p),'fondos',x=>`${esc(nom(x.email))} · ${esc(x.proyecto)}`)}
 function vVia(){return `<div class="card"><h2>Valor diario estándar</h2><div class="row"><div><label>Monto por día ($)</label><input id="via" type="number" min="0" value="${VIA}"></div></div><p><button class="sec" onclick="Sv()">Guardar valor</button></p><small class="muted">Es el valor inicial al registrar un viático; en cada viático se puede cambiar.</small></div><form class="card" onsubmit="Sx(event,'viaticos')"><h2>Registrar viático</h2><div class="row"><div><label>Trabajador</label>${selTrab()}</div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
 <div><label>Región</label><select name="region">${opts(REGIONES)}</select></div><div><label>Fecha de inicio</label><input type="date" name="fecha" value="${hoy()}" required></div>
@@ -160,9 +171,68 @@ window.Sx=async(e,col)=>{e.preventDefault();const v=Object.fromEntries(new FormD
 window.Rl=async(id,rol)=>{await updateDoc(doc(db,'usuarios',id),{rol});await load();draw()};
 window.Ex=async(col,id)=>{if(confirm('¿Eliminar registro?')){await deleteDoc(doc(db,col,id));await load();draw()}};
 window.Sv=async()=>{VIA=+$('#via').value||0;await setDoc(doc(db,'config','general'),{viatico:VIA});draw()};
-window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='tecmak_'+t.toLowerCase()+'s_'+hoy()+'.csv';a.click()};
+
+/* ---------- PDF de rendición (con fotos) ---------- */
+function buildPdf(J,list,o){
+  const d=new J({unit:'mm',format:'a4'}),W=210,H=297,M=14,NAVY=[37,29,117],YEL=[250,204,21],GR=[90,100,110],TOP=33;
+  const head=()=>{
+    let x=M;
+    if(o.logo){const h=14,w=h*o.logoR;try{d.addImage(o.logo,o.logoFmt||'JPEG',M,8,w,h);x=M+w+5}catch(e){}}
+    d.setFont('helvetica','bold');d.setFontSize(15);d.setTextColor(...NAVY);d.text(o.titulo,x,15);
+    d.setFont('helvetica','normal');d.setFontSize(8.5);d.setTextColor(...GR);d.text(d.splitTextToSize(o.sub,W-M-x).slice(0,2),x,20);
+    d.setDrawColor(...YEL);d.setLineWidth(.9);d.line(M,25.5,W-M,25.5);d.setTextColor(0,0,0);
+  };
+  const nueva=()=>{d.addPage();head();return TOP};
+  head();let y=TOP;
+  d.setFont('helvetica','bold');d.setFontSize(11);d.text('Documentos: '+list.length+'     Total: '+o.fmt(list.reduce((s,g)=>s+(+g.monto||0),0)),M,y);y+=7;
+  const cat={};list.forEach(g=>cat[g.categoria]=(cat[g.categoria]||0)+(+g.monto||0));
+  d.setFontSize(10);d.text('Resumen por categoría',M,y);y+=5;
+  d.setFont('helvetica','normal');d.setFontSize(9.5);
+  Object.entries(cat).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{if(y>H-22)y=nueva();d.text(String(k),M+2,y);d.text(o.fmt(v),M+90,y,{align:'right'});y+=5});
+  y+=5;if(y>H-60)y=nueva();
+  d.setFont('helvetica','bold');d.setFontSize(10);d.text('Detalle de documentos',M,y);y+=3;
+  const TW=104,PX=M+112,PW=W-M-PX,PMH=85;
+  for(const g of list){
+    const rows=[['Fecha',g.fecha],['Monto',o.fmt(g.monto)],['Trabajador',g.nombre],['Proyecto / región',(g.proyecto||'')+' / '+(g.region||'')],['Documento',(g.doc||'')+(g.folio?'  N° '+g.folio:'')],['Categoría',(g.categoria||'')+(g.detalle?': '+g.detalle:'')],['Estado',g.estado]];
+    if(g.nota)rows.push(['Nota',g.nota]);
+    d.setFontSize(9.5);
+    const blocks=rows.map(([k,v])=>[k,d.splitTextToSize(String(v??''),TW-32)]);
+    const th=blocks.reduce((s,[,l])=>s+l.length*4.6,0);
+    let pw=0,ph=0;
+    if(g.foto){try{const p=d.getImageProperties(g.foto),r=p.width/p.height;pw=PW;ph=pw/r;if(ph>PMH){ph=PMH;pw=ph*r}}catch(e){pw=ph=0}}
+    const bh=Math.max(th,ph)+7;
+    if(y+bh>H-16)y=nueva();
+    y+=4;let ty=y+3;
+    blocks.forEach(([k,l])=>{
+      d.setFont('helvetica','normal');d.setTextColor(...GR);d.text(k,M,ty);
+      d.setFont('helvetica',k=='Monto'?'bold':'normal');d.setTextColor(0,0,0);d.text(l,M+32,ty);ty+=l.length*4.6});
+    if(ph){try{d.addImage(g.foto,'JPEG',PX,y,pw,ph);d.setDrawColor(200,205,210);d.setLineWidth(.2);d.rect(PX,y,pw,ph)}catch(e){}}
+    y+=Math.max(th,ph)+3;
+    d.setDrawColor(225,228,232);d.setLineWidth(.2);d.line(M,y,W-M,y);
+  }
+  const n=d.getNumberOfPages();
+  for(let i=1;i<=n;i++){d.setPage(i);d.setFont('helvetica','normal');d.setFontSize(8);d.setTextColor(...GR);d.text('Página '+i+' de '+n,W-M,H-8,{align:'right'});d.text('Tecmak SpA · Rendiciones · '+o.fecha,M,H-8)}
+  return d;
+}
+
+
+const jsp=()=>window.jspdf?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';e.onload=ok;e.onerror=()=>no(new Error('No se pudo cargar el generador de PDF. Revisa tu conexión.'));document.head.appendChild(e)});
+window.Pd=async(b,src)=>{
+  const list=(src=='mis'?D.gastos:LAST).slice().sort((x,y)=>x.fecha<y.fecha?-1:x.fecha>y.fecha?1:0);
+  if(!list.length)return alert('No hay documentos para el PDF.');
+  const t0=b.textContent;b.disabled=true;b.textContent='Generando PDF…';
+  try{await jsp();
+    const L=$('#logo'),fm=(L.src.match(/^data:image\/(\w+)/)||[,'jpeg'])[1].toUpperCase().replace('JPG','JPEG');
+    const nm=src=='mis'?myName:(F.t?(D.usuarios.find(u=>u.id==F.t)||{}).nombre:'');
+    const f=[];if(src=='mis')f.push('Trabajador: '+myName);else{if(F.t)f.push('Trabajador: '+nm);if(F.p)f.push('Proyecto: '+F.p);if(F.r)f.push('Región: '+F.r);if(F.e)f.push('Estado: '+F.e);if(F.c)f.push('Categoría: '+F.c);if(F.m)f.push('Mes: '+F.m)}
+    const d=buildPdf(window.jspdf.jsPDF,list,{titulo:'Rendición de gastos',sub:'Generado el '+hoy()+(f.length?' · '+f.join(' · '):' · Todos los documentos'),logo:L.src,logoFmt:fm,logoR:L.naturalWidth/L.naturalHeight,fmt:$$,fecha:hoy()});
+    const fn='Rendicion_'+((nm||'Tecmak').normalize('NFD').replace(/[^\w]+/g,'_').replace(/^_+|_+$/g,''))+'_'+(F.m||hoy())+'.pdf';
+    d.save(fn);toDrive({accion:'pdf',archivo:fn,pdf:d.output('datauristring').split(',')[1]});
+  }catch(x){alert('No se pudo generar el PDF: '+x.message)}
+  b.disabled=false;b.textContent=t0};
+window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Detalle','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.detalle,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='tecmak_'+(t=='Todos'?'documentos':t.toLowerCase()+'s')+'_'+hoy()+'.csv';a.click()};
 function vTra(){return `<form class="card" onsubmit="St(event)"><h2>Agregar trabajador</h2><div class="row"><div><label>RUT</label><input name="rut" placeholder="12.345.678-9" required></div><div><label>Nombre</label><input name="nombre" required></div><div><label>Cargo</label><input name="cargo"></div><div><label>Clave inicial (opcional)</label><input name="clave" minlength="6" placeholder="Vacío = su RUT sin puntos y con guion"></div><div><label>Acceso</label><select name="rol">${opts(ROLES)}</select></div></div><p><button>Crear acceso</button></p><small class="muted">Si dejas la clave vacía, será su RUT sin puntos y con guion (ej. 12345678-5). Entrega al trabajador su RUT y su clave. Si el RUT ya existe, la clave no cambia.</small></form>
 <div class="card">${D.usuarios.map(u=>`<div class="it"><div style="flex:1"><b>${esc(u.nombre)}</b><br><small>${esc(u.rut||'')} ${u.cargo?'· '+esc(u.cargo):''}</small></div><select onchange="Rl('${esc(u.id)}',this.value)">${ROLES.map(([k,l])=>`<option value="${k}" ${(u.rol||'trabajador')==k?'selected':''}>${l}</option>`).join('')}</select> <button class="sec" onclick="Ex('usuarios','${esc(u.id)}')">Quitar acceso</button></div>`).join('')||'<p class="muted">Aún no hay trabajadores.</p>'}</div>`}
 window.St=async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),b=f.querySelector('button');
