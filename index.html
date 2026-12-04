@@ -90,10 +90,10 @@ onAuthStateChanged(auth,async u=>{
 });
 $('#out').onclick=()=>signOut(auth);
 
-const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['fon','Fondos y saldos'],['via','Viáticos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
+const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['men','Mensual'],['fon','Fondos y saldos'],['via','Viáticos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
 function draw(){
   $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('')+(canAdm&&canTrab?`<button class="sec" onclick="Sw()">${admin?'Ir a mi panel de trabajador':'Ir al panel de administrador'}</button>`:'');
-  $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,fon:vFon,via:vVia,tra:vTra})[tab]();
+  $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,men:vMen,fon:vFon,via:vVia,tra:vTra})[tab]();
 }
 window.T=k=>{tab=k;draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
 window.Z=id=>{$('#lb img').src=D.gastos.find(g=>g.id==id).foto;$('#lb').style.display='flex'};
@@ -230,6 +230,32 @@ window.Pd=async(b,src)=>{
     d.save(fn);toDrive({accion:'pdf',archivo:fn,pdf:d.output('datauristring').split(',')[1]});
   }catch(x){alert('No se pudo generar el PDF: '+x.message)}
   b.disabled=false;b.textContent=t0};
+/* ---------- Resumen mensual (liquidaciones) ---------- */
+const mesDias=(x,m)=>{const [y,mo,d]=String(x.fecha||'').split('-').map(Number);let n=0;for(let i=0;i<(+x.dias||0);i++){if(new Date(Date.UTC(y,mo-1,d+i)).toISOString().slice(0,7)==m)n++}return n};
+const tarifa=x=>+x.tarifa||(+x.monto||0)/(+x.dias||1);
+function mensual(m){
+  const vi=D.viaticos.map(x=>({x,n:mesDias(x,m)})).filter(o=>o.n>0);
+  const ga=D.gastos.filter(g=>g.estado!='observado'&&(g.fecha||'').startsWith(m));
+  const fo=D.fondos.filter(f=>(f.fecha||'').startsWith(m));
+  const rows=TR().map(u=>{const v=vi.filter(o=>o.x.email==u.id);
+    return {u,dias:v.reduce((s,o)=>s+o.n,0),via:v.reduce((s,o)=>s+o.n*tarifa(o.x),0),dep:sum(fo.filter(f=>f.email==u.id)),ren:sum(ga.filter(g=>g.email==u.id))}}).filter(r=>r.dias||r.dep||r.ren);
+  const tot=rows.reduce((t,r)=>({dias:t.dias+r.dias,via:t.via+r.via,dep:t.dep+r.dep,ren:t.ren+r.ren}),{dias:0,via:0,dep:0,ren:0});
+  return {vi,rows,tot}}
+function vMen(){const m=F.mm||hoy().slice(0,7),{vi,rows,tot}=mensual(m);
+  const MES=new Date(m+'-15T12:00:00').toLocaleDateString('es-CL',{month:'long',year:'numeric'}),ult=String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0');
+  const cuerpo=rows.map(r=>`<tr><td>${esc(r.u.nombre)}</td><td class="n">${r.dias}</td><td class="n"><b>${$$(r.via)}</b></td><td class="n">${$$(r.dep)}</td><td class="n">${$$(r.ren)}</td></tr>`).join('');
+  const det=vi.slice().sort((a,b)=>(a.x.fecha||'').localeCompare(b.x.fecha||'')).map(o=>`<div class="it"><div style="flex:1"><b>${$$(o.n*tarifa(o.x))}</b> <small>${o.x.fecha}</small><br>${esc(nom(o.x.email))} · ${esc(o.x.proyecto)} · ${esc(o.x.region)} · ${o.n} día(s)${o.n<o.x.dias?' de '+o.x.dias+' (cruza de mes)':''} × ${$$(tarifa(o.x))}</div></div>`).join('');
+  return `<div class="card"><div class="row"><div><label>Mes</label><input type="month" value="${m}" onchange="Fl('mm',this.value)"></div></div></div>
+<div class="kpis"><div><b>${$$(tot.via)}</b><span>Viáticos del mes (para liquidaciones)</span></div><div><b>${tot.dias}</b><span>Días de viático</span></div><div><b>${$$(tot.dep)}</b><span>Fondos depositados</span></div><div><b>${$$(tot.ren)}</b><span>Gastos rendidos</span></div></div>
+<p><button class="sec" onclick="Xm()">Descargar planilla del mes (CSV)</button></p>
+<div class="card"><h2>Por trabajador · del 01 al ${ult} de ${esc(MES)}</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Días</th><th class="n">Viáticos</th><th class="n">Depositado</th><th class="n">Rendido</th></tr>${cuerpo||'<tr><td colspan="5" class="muted">Sin movimientos en este mes.</td></tr>'}${rows.length?`<tr><td><b>Total</b></td><td class="n"><b>${tot.dias}</b></td><td class="n"><b>${$$(tot.via)}</b></td><td class="n"><b>${$$(tot.dep)}</b></td><td class="n"><b>${$$(tot.ren)}</b></td></tr>`:''}</table></div>
+<small class="muted">Los viáticos que cruzan de un mes a otro se reparten día a día. "Rendido" no cuenta lo observado. El saldo acumulado está en Fondos y saldos.</small></div>
+<div class="card"><h2>Detalle de viáticos del mes</h2>${det||'<p class="muted">Sin viáticos en este mes.</p>'}</div>`}
+window.Xm=()=>{const m=F.mm||hoy().slice(0,7),{rows,tot}=mensual(m),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const ult=String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0'),d1=m+'-01',d2=m+'-'+ult;
+  const h=['Desde','Hasta','Trabajador','RUT','Cargo','Días de viático','Viáticos','Fondos depositados','Gastos rendidos'];
+  const f=[h,...rows.map(r=>[d1,d2,r.u.nombre,r.u.rut,r.u.cargo,r.dias,Math.round(r.via),r.dep,r.ren]),[d1,d2,'TOTAL','','',tot.dias,Math.round(tot.via),tot.dep,tot.ren]];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='tecmak_mensual_'+m+'.csv';a.click()};
 window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Detalle','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.detalle,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='tecmak_'+(t=='Todos'?'documentos':t.toLowerCase()+'s')+'_'+hoy()+'.csv';a.click()};
