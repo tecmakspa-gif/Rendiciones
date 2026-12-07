@@ -73,10 +73,13 @@ const TR=()=>D.usuarios.filter(u=>(u.rol||'trabajador')!='admin');
 let VIA=VIATICO_DIARIO,LAST=[];
 const nom=e=>D.usuarios.find(u=>u.id==e)?.nombre||e;
 
+const opc=async n=>{try{return (await getDocs(collection(db,n))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){console.warn('No se pudo leer '+n+' (¿reglas sin publicar?)',e);ERR[n]=1;return []}};
+let ERR={};
 async function load(){
+  ERR={};
   const g=async n=>(await getDocs(admin?collection(db,n):query(collection(db,n),where('email','==',me.email.toLowerCase())))).docs.map(d=>({id:d.id,...d.data()}));
   [D.gastos,D.fondos,D.viaticos]=await Promise.all([g('gastos'),g('fondos'),g('viaticos')]);
-  if(admin){D.usuarios=(await getDocs(collection(db,'usuarios'))).docs.map(d=>({id:d.id,...d.data()}));D.extra=(await getDocs(collection(db,'extraordinarios'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));D.fijos=(await getDocs(collection(db,'gastosfijos'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));const c=await getDoc(doc(db,'config','general'));if(c.exists()&&c.data().viatico)VIA=c.data().viatico}
+  if(admin){D.usuarios=(await getDocs(collection(db,'usuarios'))).docs.map(d=>({id:d.id,...d.data()}));D.extra=(await opc('extraordinarios')).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));D.fijos=(await opc('gastosfijos')).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));const c=await getDoc(doc(db,'config','general'));if(c.exists()&&c.data().viatico)VIA=c.data().viatico}
   for(const k of['gastos','fondos','viaticos'])D[k].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
 }
 onAuthStateChanged(auth,async u=>{
@@ -86,7 +89,8 @@ onAuthStateChanged(auth,async u=>{
   if(!sup){const s=await getDoc(doc(db,'usuarios',em));if(!s.exists()){$('#nav').innerHTML='';$('#app').innerHTML='<div class="center"><h2>Sin acceso</h2><p class="muted">Tu RUT no está registrado. Pide a la jefatura que te agregue.</p></div>';return}myName=s.data().nombre;rol=s.data().rol||'trabajador'}
   canAdm=rol=='admin'||rol=='ambos';canTrab=rol=='trabajador'||rol=='ambos';admin=canAdm;
   $('#who').textContent=sup?u.email:myName;
-  tab=admin?'bol':'car';await load();draw();
+  tab=admin?'bol':'car';
+  try{await load();draw()}catch(e){console.error(e);$('#app').innerHTML='<div class="center"><h2>No se pudieron cargar los datos</h2><p class="muted">'+esc(String(e.message||e))+'</p><p class="muted">Revisa que las reglas de Firestore estén publicadas con la última versión.</p></div>'}
 });
 $('#out').onclick=()=>signOut(auth);
 
@@ -235,8 +239,8 @@ window.Pd=async(b,src)=>{
 
 /* ---------- Gastos extraordinarios / pagos sin justificar (solo administrador) ---------- */
 const TIPOS_EXT=["Pago sin justificar","Gasto extraordinario","Otro"];
-function vExt(){const m=F.xm||'',a=D.extra.filter(x=>!m||(x.fecha||'').startsWith(m)),t=a.reduce((s,x)=>s+(+x.monto||0),0);
-  return `<form class="card" onsubmit="Sx(event,'extraordinarios')"><h2>Registrar gasto extraordinario</h2><div class="row"><div><label>Tipo</label><select name="tipo">${opts(TIPOS_EXT)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
+function vExt(){const aviso=ERR.extraordinarios?'<div class="card"><b>No se pudo leer esta sección.</b> Publica las reglas de Firestore actualizadas y recarga.</div>':'';const m=F.xm||'',a=D.extra.filter(x=>!m||(x.fecha||'').startsWith(m)),t=a.reduce((s,x)=>s+(+x.monto||0),0);
+  return aviso+`<form class="card" onsubmit="Sx(event,'extraordinarios')"><h2>Registrar gasto extraordinario</h2><div class="row"><div><label>Tipo</label><select name="tipo">${opts(TIPOS_EXT)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
 <div><label>Trabajador (opcional)</label><select name="email"><option value="">— Ninguno —</option>${opts(TR().map(u=>[u.id,u.nombre]))}</select></div><div><label>Beneficiario (si no es trabajador)</label><input name="beneficiario" maxlength="80" placeholder="Ej.: proveedor, tercero"></div></div>
 <label>Detalle: ¿qué se pagó y por qué?</label><input name="detalle" maxlength="160" required placeholder="Ej.: pago urgente de grúa, sin boleta"><p><button>Guardar</button></p></form>
 <div class="card"><div class="row"><div><label style="margin-top:0">Ver mes (vacío = todos)</label><input type="month" value="${m}" onchange="Fl('xm',this.value)"></div></div></div>
@@ -250,9 +254,9 @@ window.Xe=()=>{const m=F.xm||'',a=D.extra.filter(x=>!m||(x.fecha||'').startsWith
 /* ---------- Gastos fijos: arriendos y servicios (solo administrador) ---------- */
 const CONCEPTOS=["Arriendo","Luz","Agua","Gas","Internet / teléfono","Camión de escombros","Aseo","Gastos comunes","Seguridad / alarma","Otro"];
 const fijosF=()=>{const m=F.fm||'',c=F.fc||'';return D.fijos.filter(x=>(!m||(x.fecha||'').startsWith(m))&&(!c||x.concepto==c))};
-function vFij(){const m=F.fm||'',c=F.fc||'',a=fijosF(),t=sum(a),por={};a.forEach(x=>por[x.concepto]=(por[x.concepto]||0)+(+x.monto||0));
+function vFij(){const aviso=ERR.gastosfijos?'<div class="card"><b>No se pudo leer esta sección.</b> Publica las reglas de Firestore actualizadas y recarga.</div>':'';const m=F.fm||'',c=F.fc||'',a=fijosF(),t=sum(a),por={};a.forEach(x=>por[x.concepto]=(por[x.concepto]||0)+(+x.monto||0));
   const res=Object.entries(por).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${$$(v)}</td></tr>`).join('');
-  return `<form class="card" onsubmit="Sx(event,'gastosfijos')"><h2>Registrar arriendo o servicio</h2><div class="row"><div><label>Fecha de pago</label><input type="date" name="fecha" value="${hoy()}" required></div><div><label>Concepto</label><select name="concepto">${opts(CONCEPTOS)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Proyecto / centro de costo</label><select name="proyecto">${opts(['General',...PROYECTOS])}</select></div><div><label>Proveedor (opcional)</label><input name="proveedor" maxlength="80" placeholder="Ej.: arrendador, empresa"></div></div>
+  return aviso+`<form class="card" onsubmit="Sx(event,'gastosfijos')"><h2>Registrar arriendo o servicio</h2><div class="row"><div><label>Fecha de pago</label><input type="date" name="fecha" value="${hoy()}" required></div><div><label>Concepto</label><select name="concepto">${opts(CONCEPTOS)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Proyecto / centro de costo</label><select name="proyecto">${opts(['General',...PROYECTOS])}</select></div><div><label>Proveedor (opcional)</label><input name="proveedor" maxlength="80" placeholder="Ej.: arrendador, empresa"></div></div>
 <label>Detalle (obligatorio si el concepto es Otro)</label><input name="detalle" maxlength="160" placeholder="Ej.: arriendo bodega de noviembre"><p><button>Guardar</button></p><small class="muted">Puedes elegir cualquier fecha de pago, también anteriores, para cargar lo que quedó pendiente.</small></form>
 <div class="card"><div class="row"><div><label style="margin-top:0">Mes (vacío = todos)</label><input type="month" value="${m}" onchange="Fl('fm',this.value)"></div><div><label style="margin-top:0">Concepto</label><select onchange="Fl('fc',this.value)">${opts(CONCEPTOS,c,'Todos los conceptos')}</select></div></div></div>
 <div class="kpis"><div><b>${$$(t)}</b><span>Total${m?' del mes':''}</span></div><div><b>${a.length}</b><span>Pagos</span></div></div>
