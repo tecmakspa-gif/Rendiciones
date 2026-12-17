@@ -144,11 +144,14 @@ function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(
 function agrupa(a,k){const m={};a.forEach(x=>m[k(x)]=(m[k(x)]||0)+(+x.monto||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])}
 const tbl=(t,rows)=>`<div class="card"><h2>${t}</h2><table>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${$$(r[1])}</td></tr>`).join('')||'<tr><td class="muted">Sin datos</td></tr>'}</table></div>`;
 function vRes(){const b=D.gastos.filter(g=>g.doc=='Boleta'),f=D.gastos.filter(g=>g.doc=='Factura');
-  const vi=D.viaticos;const cuerpo=TR().map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado')),d=sum(D.fondos.filter(x=>x.email==u.id));
+  const vi=D.viaticos;
+  const per=F.rm||'',inP=x=>!per||(x.fecha||'').startsWith(per),pv=per?D.viaticos.reduce((t,x)=>t+mesDias(x,per)*tarifa(x),0):sum(D.viaticos),pr=sum(D.gastos.filter(g=>g.estado!='observado'&&inP(g))),pe=sum(D.extra.filter(inP)),pf=sum(D.fijos.filter(inP));
+  const finCard=`<div class="card"><h2>Monto final de egresos</h2><div class="row"><div><label>Período (vacío = todo el tiempo)</label><input type="month" value="${per}" onchange="Fl('rm',this.value)"></div></div><table><tr><td>Viáticos</td><td class="n">${$$(pv)}</td></tr><tr><td>Gastos rendidos (boletas y facturas)</td><td class="n">${$$(pr)}</td></tr><tr><td>Gastos extraordinarios</td><td class="n">${$$(pe)}</td></tr><tr><td>Gastos fijos (arriendos y servicios)</td><td class="n">${$$(pf)}</td></tr><tr><td><b>MONTO FINAL</b></td><td class="n"><b style="font-size:1.15em">${$$(pv+pr+pe+pf)}</b></td></tr></table><small class="muted">Monto final = viáticos + gastos rendidos + extraordinarios + gastos fijos. Los depósitos no se suman: son dinero entregado para rendir. Este cuadro y las dos tablas del final respetan el período elegido.</small></div>`;
+  const cuerpo=TR().map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado')),d=sum(D.fondos.filter(x=>x.email==u.id));
     return `<tr><td>${esc(u.nombre)}</td><td class="n">${$$(d)}</td><td class="n">${$$(r)}</td><td class="n"><b>${$$(d-r)}</b></td><td class="n">${$$(sum(vi.filter(x=>x.email==u.id)))}</td></tr>`}).join('');
-  return `<div class="kpis"><div><b>${b.length} · ${$$(sum(b))}</b><span>Boletas (contabilidad manual)</span></div><div><b>${f.length} · ${$$(sum(f))}</b><span>Facturas (van al SII)</span></div><div><b>${$$(sum(vi))}</b><span>Viáticos pagados</span></div></div>
+  return finCard+`<div class="kpis"><div><b>${b.length} · ${$$(sum(b))}</b><span>Boletas (contabilidad manual)</span></div><div><b>${f.length} · ${$$(sum(f))}</b><span>Facturas (van al SII)</span></div><div><b>${$$(sum(vi))}</b><span>Viáticos pagados</span></div></div>
 <div class="card"><h2>Saldo por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Saldo</th><th class="n">Viáticos</th></tr>${cuerpo}</table></div></div>`
-  +tbl('Gasto rendido por región',agrupa(D.gastos,g=>g.region))+tbl('Gasto rendido por proyecto',agrupa(D.gastos,g=>g.proyecto))+tbl('Gasto rendido por categoría',agrupa(D.gastos,g=>g.categoria))+tbl('Viáticos por región',agrupa(vi,g=>g.region))}
+  +tbl('Gasto rendido por región',agrupa(D.gastos,g=>g.region))+tbl('Gasto rendido por proyecto',agrupa(D.gastos,g=>g.proyecto))+tbl('Gasto rendido por categoría',agrupa(D.gastos,g=>g.categoria))+tbl('Viáticos por región',agrupa(vi,g=>g.region))+tbl('Gastos fijos por concepto'+(per?' ('+per+')':''),agrupa(D.fijos.filter(inP),x=>x.concepto))+tbl('Extraordinarios por tipo'+(per?' ('+per+')':''),agrupa(D.extra.filter(inP),x=>x.tipo))}
 
 /* ---------- Fondos, viáticos, trabajadores (jefatura) ---------- */
 const selTrab=()=>`<select name="email" required>${opts(TR().map(u=>[u.id,u.nombre]))}</select>`;
@@ -274,24 +277,38 @@ function mensual(m){
   const ga=D.gastos.filter(g=>g.estado!='observado'&&(g.fecha||'').startsWith(m));
   const fo=D.fondos.filter(f=>(f.fecha||'').startsWith(m));
   const ex=D.extra.filter(x=>(x.fecha||'').startsWith(m));
+  const fi=D.fijos.filter(x=>(x.fecha||'').startsWith(m));
   const rows=TR().map(u=>{const v=vi.filter(o=>o.x.email==u.id);
     return {u,dias:v.reduce((s,o)=>s+o.n,0),via:v.reduce((s,o)=>s+o.n*tarifa(o.x),0),dep:sum(fo.filter(f=>f.email==u.id)),ren:sum(ga.filter(g=>g.email==u.id)),ext:sum(ex.filter(e=>e.email==u.id))}}).filter(r=>r.dias||r.dep||r.ren||r.ext);
   const tot=rows.reduce((t,r)=>({dias:t.dias+r.dias,via:t.via+r.via,dep:t.dep+r.dep,ren:t.ren+r.ren,ext:t.ext+r.ext}),{dias:0,via:0,dep:0,ren:0,ext:0});
-  return {vi,rows,tot,sinT:sum(ex.filter(e=>!e.email))}}
-function vMen(){const m=F.mm||hoy().slice(0,7),{vi,rows,tot,sinT}=mensual(m);
+  return {vi,rows,tot,sinT:sum(ex.filter(e=>!e.email)),viTot:vi.reduce((s,o)=>s+o.n*tarifa(o.x),0),renTot:sum(ga),exTot:sum(ex),exRows:agrupa(ex,x=>x.tipo),fiTot:sum(fi),fiRows:agrupa(fi,x=>x.concepto)}}
+function vMen(){const m=F.mm||hoy().slice(0,7),{vi,rows,tot,sinT,viTot,renTot,exTot,exRows,fiTot,fiRows}=mensual(m),fin=viTot+renTot+exTot+fiTot;
   const MES=new Date(m+'-15T12:00:00').toLocaleDateString('es-CL',{month:'long',year:'numeric'}),ult=String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0');
-  const cuerpo=rows.map(r=>`<tr><td>${esc(r.u.nombre)}</td><td class="n">${r.dias}</td><td class="n"><b>${$$(r.via)}</b></td><td class="n">${$$(r.dep)}</td><td class="n">${$$(r.ren)}</td><td class="n">${$$(r.ext)}</td></tr>`).join('');
+  const cuerpo=rows.map(r=>`<tr><td>${esc(r.u.nombre)}</td><td class="n">${r.dias}</td><td class="n"><b>${$$(r.via)}</b></td><td class="n">${$$(r.dep)}</td><td class="n">${$$(r.ren)}</td><td class="n">${$$(r.ext)}</td><td class="n"><b>${$$(r.via+r.ren+r.ext)}</b></td></tr>`).join('');
+  const sub=a=>a.map(([k,v])=>`<tr><td class="muted" style="padding-left:18px">${esc(k)}</td><td class="n muted">${$$(v)}</td></tr>`).join('');
   const det=vi.slice().sort((a,b)=>(a.x.fecha||'').localeCompare(b.x.fecha||'')).map(o=>`<div class="it"><div style="flex:1"><b>${$$(o.n*tarifa(o.x))}</b> <small>${o.x.fecha}</small><br>${esc(nom(o.x.email))} · ${esc(o.x.proyecto)} · ${esc(o.x.region)} · ${o.n} día(s)${o.n<o.x.dias?' de '+o.x.dias+' (cruza de mes)':''} × ${$$(tarifa(o.x))}</div></div>`).join('');
   return `<div class="card"><div class="row"><div><label>Mes</label><input type="month" value="${m}" onchange="Fl('mm',this.value)"></div></div></div>
-<div class="kpis"><div><b>${$$(tot.via)}</b><span>Viáticos del mes (para liquidaciones)</span></div><div><b>${tot.dias}</b><span>Días de viático</span></div><div><b>${$$(tot.dep)}</b><span>Fondos depositados</span></div><div><b>${$$(tot.ren)}</b><span>Gastos rendidos</span></div><div><b>${$$(tot.ext+sinT)}</b><span>Extraordinarios</span></div></div>
+<div class="kpis"><div><b>${$$(fin)}</b><span>Monto final del mes</span></div><div><b>${$$(viTot)}</b><span>Viáticos (para liquidaciones)</span></div><div><b>${tot.dias}</b><span>Días de viático</span></div><div><b>${$$(renTot)}</b><span>Gastos rendidos</span></div><div><b>${$$(exTot)}</b><span>Extraordinarios</span></div><div><b>${$$(fiTot)}</b><span>Gastos fijos</span></div><div><b>${$$(tot.dep)}</b><span>Fondos depositados</span></div></div>
+<div class="card"><h2>Monto final del mes · del 01 al ${ult} de ${esc(MES)}</h2><table>
+<tr><td>Viáticos</td><td class="n">${$$(viTot)}</td></tr>
+<tr><td>Gastos rendidos (boletas y facturas)</td><td class="n">${$$(renTot)}</td></tr>
+<tr><td>Gastos extraordinarios</td><td class="n">${$$(exTot)}</td></tr>${sub(exRows)}
+<tr><td>Gastos fijos (arriendos y servicios)</td><td class="n">${$$(fiTot)}</td></tr>${sub(fiRows)}
+<tr><td><b>MONTO FINAL DEL MES</b></td><td class="n"><b style="font-size:1.15em">${$$(fin)}</b></td></tr></table>
+<small class="muted">Monto final = viáticos + gastos rendidos + extraordinarios + gastos fijos. Los depósitos no se suman: son dinero entregado para rendir, no un gasto. "Rendido" no cuenta lo observado.</small></div>
 <p><button class="sec" onclick="Xm()">Descargar planilla del mes (CSV)</button></p>
-<div class="card"><h2>Por trabajador · del 01 al ${ult} de ${esc(MES)}</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Días</th><th class="n">Viáticos</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Extraord.</th></tr>${cuerpo||'<tr><td colspan="6" class="muted">Sin movimientos en este mes.</td></tr>'}${rows.length?`<tr><td><b>Total</b></td><td class="n"><b>${tot.dias}</b></td><td class="n"><b>${$$(tot.via)}</b></td><td class="n"><b>${$$(tot.dep)}</b></td><td class="n"><b>${$$(tot.ren)}</b></td><td class="n"><b>${$$(tot.ext)}</b></td></tr>`:''}</table></div>${sinT?`<small class="muted">Además hay ${$$(sinT)} en extraordinarios sin trabajador asignado.</small><br>`:''}
-<small class="muted">Los viáticos que cruzan de un mes a otro se reparten día a día. "Rendido" no cuenta lo observado. El saldo acumulado está en Fondos y saldos.</small></div>
+<div class="card"><h2>Por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Días</th><th class="n">Viáticos</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Extraord.</th><th class="n">Total</th></tr>${cuerpo||'<tr><td colspan="7" class="muted">Sin movimientos en este mes.</td></tr>'}${rows.length?`<tr><td><b>Total</b></td><td class="n"><b>${tot.dias}</b></td><td class="n"><b>${$$(tot.via)}</b></td><td class="n"><b>${$$(tot.dep)}</b></td><td class="n"><b>${$$(tot.ren)}</b></td><td class="n"><b>${$$(tot.ext)}</b></td><td class="n"><b>${$$(tot.via+tot.ren+tot.ext)}</b></td></tr>`:''}</table></div>${sinT?`<small class="muted">Además hay ${$$(sinT)} en extraordinarios sin trabajador asignado.</small><br>`:''}
+<small class="muted">Los viáticos que cruzan de un mes a otro se reparten día a día. Los gastos fijos no se asignan a un trabajador. El saldo acumulado está en Fondos y saldos.</small></div>
 <div class="card"><h2>Detalle de viáticos del mes</h2>${det||'<p class="muted">Sin viáticos en este mes.</p>'}</div>`}
-window.Xm=()=>{const m=F.mm||hoy().slice(0,7),{rows,tot,sinT}=mensual(m),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+window.Xm=()=>{const m=F.mm||hoy().slice(0,7),{rows,tot,sinT,viTot,renTot,exTot,fiTot,fiRows}=mensual(m),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const ult=String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0'),d1=m+'-01',d2=m+'-'+ult;
-  const h=['Desde','Hasta','Trabajador','RUT','Cargo','Días de viático','Viáticos','Fondos depositados','Gastos rendidos','Extraordinarios'];
-  const f=[h,...rows.map(r=>[d1,d2,r.u.nombre,r.u.rut,r.u.cargo,r.dias,Math.round(r.via),r.dep,r.ren,r.ext]),[d1,d2,'TOTAL','','',tot.dias,Math.round(tot.via),tot.dep,tot.ren,tot.ext+sinT]];
+  const h=['Desde','Hasta','Trabajador','RUT','Cargo','Días de viático','Viáticos','Fondos depositados','Gastos rendidos','Extraordinarios','Total egresos'];
+  const E=(t,v)=>[d1,d2,t,'','','','','','','',Math.round(v)];
+  const f=[h,...rows.map(r=>[d1,d2,r.u.nombre,r.u.rut,r.u.cargo,r.dias,Math.round(r.via),r.dep,r.ren,r.ext,Math.round(r.via+r.ren+r.ext)]),
+    [d1,d2,'TOTAL TRABAJADORES','','',tot.dias,Math.round(tot.via),tot.dep,tot.ren,tot.ext,Math.round(tot.via+tot.ren+tot.ext)],
+    ...(sinT?[E('Extraordinarios sin trabajador asignado',sinT)]:[]),
+    ...fiRows.map(([k,v])=>E('Gasto fijo: '+k,v)),
+    E('MONTO FINAL DEL MES',viTot+renTot+exTot+fiTot)];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='tecmak_mensual_'+m+'.csv';a.click()};
 window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Detalle','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.detalle,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
