@@ -94,49 +94,51 @@ onAuthStateChanged(auth,async u=>{
 });
 $('#out').onclick=()=>signOut(auth);
 
-const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['men','Mensual'],['fon','Fondos y saldos'],['via','Viáticos'],['ext','Extraordinarios'],['fij','Gastos fijos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['mis','Mis gastos']];
+const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['men','Mensual'],['fon','Fondos y saldos'],['via','Viáticos'],['ext','Extraordinarios'],['fij','Gastos fijos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['tar','Compra con tarjeta'],['mis','Mis gastos']];
 function draw(){
   $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('')+(canAdm&&canTrab?`<button class="sec" onclick="Sw()">${admin?'Ir a mi panel de trabajador':'Ir al panel de administrador'}</button>`:'');
-  $('#app').innerHTML=({car:vCar,mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,men:vMen,fon:vFon,via:vVia,ext:vExt,fij:vFij,tra:vTra})[tab]();
+  $('#app').innerHTML=({car:()=>vCar(),tar:()=>vCar(true),mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,men:vMen,fon:vFon,via:vVia,ext:vExt,fij:vFij,tra:vTra})[tab]();
 }
 window.T=k=>{tab=k;draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
 window.Z=id=>{$('#lb img').src=D.gastos.find(g=>g.id==id).foto;$('#lb').style.display='flex'};
 
 /* ---------- Trabajador ---------- */
-function vCar(){return `<form class="card" onsubmit="Sg(event)"><h2>Cargar gasto</h2>
+function vCar(t){return `<form class="card" onsubmit="Sg(event)"><h2>${t?'Compra con tarjeta':'Cargar gasto'}</h2>${t?'<p class="muted" style="margin:0 0 4px">Para compras pagadas con tu tarjeta de crédito o débito. No es un depósito: sube la boleta o factura para rendirla.</p>':''}
 <div class="row"><div><label>Proyecto</label><select name="proyecto" required>${opts(PROYECTOS)}</select></div>
 <div><label>Región</label><select name="region" required>${opts(REGIONES)}</select></div>
 <div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div></div>
-<label>Tipo de documento</label><div class="seg"><label><input type="radio" name="doc" value="Boleta" checked><span>Boleta</span></label><label><input type="radio" name="doc" value="Factura"><span>Factura</span></label></div>
+${t?`<label>Tipo de tarjeta</label><div class="seg"><label><input type="radio" name="pago" value="Tarjeta crédito" onchange="Tc(this.value)" checked><span>Crédito</span></label><label><input type="radio" name="pago" value="Tarjeta débito" onchange="Tc(this.value)"><span>Débito</span></label></div><div id="cuotas"><label>N° de cuotas (opcional)</label><input name="cuotas" type="number" min="1" max="48" inputmode="numeric" placeholder="Ej.: 3"></div>`:''}<label>Tipo de documento</label><div class="seg"><label><input type="radio" name="doc" value="Boleta" checked><span>Boleta</span></label><label><input type="radio" name="doc" value="Factura"><span>Factura</span></label></div>
 <div class="row"><div><label>Categoría</label><select name="categoria" onchange="Ot(this)">${opts(CATEGORIAS)}</select></div>
 <div><label>N° de folio</label><input name="folio" inputmode="numeric"></div>
 <div><label>Monto ($)</label><input name="monto" type="number" min="1" inputmode="numeric" required></div></div>
 <div id="otro" style="display:none"><label>Detalle: ¿qué gasto es?</label><input name="detalle" maxlength="80" placeholder="Ej.: reparación de neumático"></div>
 <label>Foto del documento</label><input type="file" name="foto" accept="image/*" capture="environment" required>
 <label>Nota (opcional)</label><input name="nota" maxlength="140">
-<p><button>Guardar gasto</button></p></form>`}
+<p><button>${t?'Guardar compra':'Guardar gasto'}</button></p></form>`}
+window.Tc=v=>{const d=$('#cuotas');d.style.display=v=='Tarjeta crédito'?'block':'none';if(v!='Tarjeta crédito')d.querySelector('input').value=''};
 window.Ot=s=>{const d=$('#otro'),i=d.querySelector('input');d.style.display=s.value=='Otro'?'block':'none';i.required=s.value=='Otro';if(s.value!='Otro')i.value=''};
-window.Sg=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;b.textContent='Guardando…';
-  try{const foto=await comprimir(f.foto.files[0]),v=Object.fromEntries(new FormData(f));delete v.foto;v.detalle=v.categoria=='Otro'?(v.detalle||'').trim():'';
+window.Sg=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button'),t0=b.textContent;b.disabled=true;b.textContent='Guardando…';
+  try{const foto=await comprimir(f.foto.files[0]),v=Object.fromEntries(new FormData(f));delete v.foto;if(!v.pago)delete v.pago;if(v.cuotas)v.cuotas=+v.cuotas;else delete v.cuotas;v.detalle=v.categoria=='Otro'?(v.detalle||'').trim():'';
     const ref=await addDoc(collection(db,'gastos'),{...v,monto:+v.monto,foto,email:me.email.toLowerCase(),nombre:myName,estado:'pendiente',creado:Date.now()});
-    toDrive({accion:'boleta',id:ref.id,nombre:myName,fecha:v.fecha,proyecto:v.proyecto,region:v.region,doc:v.doc,categoria:v.categoria,detalle:v.detalle,monto:+v.monto,folio:v.folio,nota:v.nota,foto});
-    await load();tab='mis';draw()}catch(x){alert('No se pudo guardar: '+x.message);b.disabled=false;b.textContent='Guardar gasto'}};
+    toDrive({accion:'boleta',id:ref.id,nombre:myName,fecha:v.fecha,proyecto:v.proyecto,region:v.region,doc:v.doc,categoria:v.categoria,detalle:v.detalle,monto:+v.monto,folio:v.folio,nota:v.nota,pago:v.pago||'',cuotas:v.cuotas||'',foto});
+    await load();tab='mis';draw()}catch(x){alert('No se pudo guardar: '+x.message);b.disabled=false;b.textContent=t0}};
 const comprimir=file=>new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};i.src=URL.createObjectURL(file)});
-function vMis(){const rend=sum(D.gastos.filter(g=>g.estado!='observado')),dep=sum(D.fondos);
-  return `<div class="kpis"><div><b>${$$(dep)}</b><span>Fondos depositados</span></div><div><b>${$$(rend)}</b><span>Rendido</span></div><div><b>${$$(dep-rend)}</b><span>Saldo por rendir</span></div></div>`+`<p><button onclick="Pd(this,'mis')">Descargar mi rendición (PDF con fotos)</button></p>`+items(D.gastos,false)+`<div class="card"><h2>Cambiar mi clave</h2><input id="nc" type="password" minlength="6" placeholder="Nueva clave (mínimo 6 caracteres)"><p><button class="sec" onclick="Cc()">Cambiar clave</button></p></div>`}
+function vMis(){const rend=sum(D.gastos.filter(g=>g.estado!='observado'&&!g.pago)),dep=sum(D.fondos),tarj=sum(D.gastos.filter(g=>g.estado!='observado'&&g.pago));
+  return `<div class="kpis"><div><b>${$$(dep)}</b><span>Fondos depositados</span></div><div><b>${$$(rend)}</b><span>Rendido</span></div><div><b>${$$(dep-rend)}</b><span>Saldo por rendir</span></div>${tarj?`<div><b>${$$(tarj)}</b><span>Compras con tarjeta rendidas</span></div>`:''}</div>`+`<p><button onclick="Pd(this,'mis')">Descargar mi rendición (PDF con fotos)</button></p>`+items(D.gastos,false)+`<div class="card"><h2>Cambiar mi clave</h2><input id="nc" type="password" minlength="6" placeholder="Nueva clave (mínimo 6 caracteres)"><p><button class="sec" onclick="Cc()">Cambiar clave</button></p></div>`}
 
 /* ---------- Listas de boletas / facturas ---------- */
-function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img src="${g.foto}" alt="" onclick="Z('${g.id}')"><div style="flex:1"><b>${$$(g.monto)}</b> ${esc(g.categoria)}${g.detalle?': '+esc(g.detalle):''} <span class="est ${g.estado}">${g.estado}</span><br>
+function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img src="${g.foto}" alt="" onclick="Z('${g.id}')"><div style="flex:1"><b>${$$(g.monto)}</b> ${esc(g.categoria)}${g.detalle?': '+esc(g.detalle):''} <span class="est ${g.estado}">${g.estado}</span>${g.pago?` <span class="est">💳 ${esc(g.pago)}${g.cuotas?' · '+g.cuotas+(g.cuotas==1?' cuota':' cuotas'):''}</span>`:''}<br>
 <small>${g.fecha} · ${esc(g.doc||'')} · ${adm?esc(g.nombre)+' · ':''}${esc(g.proyecto)} · ${esc(g.region)}${g.folio?' · folio '+esc(g.folio):''}${g.nota?'<br>'+esc(g.nota):''}</small>
 ${adm?`<div class="acts"><button class="ok" onclick="Es('${g.id}','aprobado')">Aprobar</button><button class="bad" onclick="Es('${g.id}','observado')">Observar</button><button class="sec" onclick="El('${g.id}')">Eliminar</button></div>`:''}</div></div>`).join('')||'<p class="muted">Aún no hay gastos cargados.</p>'}</div>`}
 window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});toDrive({accion:'estado',id,estado});await load();draw()};
 window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));toDrive({accion:'estado',id,estado:'eliminado'});await load();draw()}};
-function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c));LAST=a;
+function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c)&&(!F.mp||(F.mp=='fondo'?!g.pago:g.pago==F.mp)));LAST=a;
   return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(TR().map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
 <div><label>Proyecto</label><select onchange="Fl('p',this.value)">${opts(PROYECTOS,F.p,'Todos')}</select></div>
 <div><label>Región</label><select onchange="Fl('r',this.value)">${opts(REGIONES,F.r,'Todas')}</select></div>
 <div><label>Estado</label><select onchange="Fl('e',this.value)">${opts(['pendiente','aprobado','observado'],F.e,'Todos')}</select></div>
 <div><label>Categoría</label><select onchange="Fl('c',this.value)">${opts(CATEGORIAS,F.c,'Todas')}</select></div>
+<div><label>Medio de pago</label><select onchange="Fl('mp',this.value)">${opts([['fondo','Fondo / efectivo'],['Tarjeta crédito','Tarjeta de crédito'],['Tarjeta débito','Tarjeta de débito']],F.mp,'Todos')}</select></div>
 <div><label>Mes</label><input type="month" value="${F.m||''}" onchange="Fl('m',this.value)"></div></div></div>
 <div class="kpis"><div><b>${a.length}</b><span>${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div><div><b>${$$(sum(a))}</b><span>Total ${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div></div><p><button onclick="Pd(this)">Descargar PDF con fotos</button> <button class="sec" onclick="Xp('${tipo}')">Descargar planilla (CSV)</button></p>`+items(a,true)}
 
@@ -144,19 +146,19 @@ function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(
 function agrupa(a,k){const m={};a.forEach(x=>m[k(x)]=(m[k(x)]||0)+(+x.monto||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])}
 const tbl=(t,rows)=>`<div class="card"><h2>${t}</h2><table>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${$$(r[1])}</td></tr>`).join('')||'<tr><td class="muted">Sin datos</td></tr>'}</table></div>`;
 function vRes(){const b=D.gastos.filter(g=>g.doc=='Boleta'),f=D.gastos.filter(g=>g.doc=='Factura');
-  const vi=D.viaticos;
+  const vi=D.viaticos,tc=D.gastos.filter(g=>g.pago&&g.estado!='observado');
   const per=F.rm||'',inP=x=>!per||(x.fecha||'').startsWith(per),pv=per?D.viaticos.reduce((t,x)=>t+mesDias(x,per)*tarifa(x),0):sum(D.viaticos),pr=sum(D.gastos.filter(g=>g.estado!='observado'&&inP(g))),pe=sum(D.extra.filter(inP)),pf=sum(D.fijos.filter(inP));
   const finCard=`<div class="card"><h2>Monto final de egresos</h2><div class="row"><div><label>Período (vacío = todo el tiempo)</label><input type="month" value="${per}" onchange="Fl('rm',this.value)"></div></div><table><tr><td>Viáticos</td><td class="n">${$$(pv)}</td></tr><tr><td>Gastos rendidos (boletas y facturas)</td><td class="n">${$$(pr)}</td></tr><tr><td>Gastos extraordinarios</td><td class="n">${$$(pe)}</td></tr><tr><td>Gastos fijos (arriendos y servicios)</td><td class="n">${$$(pf)}</td></tr><tr><td><b>MONTO FINAL</b></td><td class="n"><b style="font-size:1.15em">${$$(pv+pr+pe+pf)}</b></td></tr></table><small class="muted">Monto final = viáticos + gastos rendidos + extraordinarios + gastos fijos. Los depósitos no se suman: son dinero entregado para rendir. Este cuadro y las dos tablas del final respetan el período elegido.</small></div>`;
-  const cuerpo=TR().map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado')),d=sum(D.fondos.filter(x=>x.email==u.id));
+  const cuerpo=TR().map(u=>{const r=sum(D.gastos.filter(g=>g.email==u.id&&g.estado!='observado'&&!g.pago)),d=sum(D.fondos.filter(x=>x.email==u.id));
     return `<tr><td>${esc(u.nombre)}</td><td class="n">${$$(d)}</td><td class="n">${$$(r)}</td><td class="n"><b>${$$(d-r)}</b></td><td class="n">${$$(sum(vi.filter(x=>x.email==u.id)))}</td></tr>`}).join('');
-  return finCard+`<div class="kpis"><div><b>${b.length} · ${$$(sum(b))}</b><span>Boletas (contabilidad manual)</span></div><div><b>${f.length} · ${$$(sum(f))}</b><span>Facturas (van al SII)</span></div><div><b>${$$(sum(vi))}</b><span>Viáticos pagados</span></div></div>
+  return finCard+`<div class="kpis"><div><b>${b.length} · ${$$(sum(b))}</b><span>Boletas (contabilidad manual)</span></div><div><b>${f.length} · ${$$(sum(f))}</b><span>Facturas (van al SII)</span></div><div><b>${$$(sum(vi))}</b><span>Viáticos pagados</span></div><div><b>${tc.length} · ${$$(sum(tc))}</b><span>Compras con tarjeta (no usan fondo)</span></div></div>
 <div class="card"><h2>Saldo por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Saldo</th><th class="n">Viáticos</th></tr>${cuerpo}</table></div></div>`
   +tbl('Gasto rendido por región',agrupa(D.gastos,g=>g.region))+tbl('Gasto rendido por proyecto',agrupa(D.gastos,g=>g.proyecto))+tbl('Gasto rendido por categoría',agrupa(D.gastos,g=>g.categoria))+tbl('Viáticos por región',agrupa(vi,g=>g.region))+tbl('Gastos fijos por concepto'+(per?' ('+per+')':''),agrupa(D.fijos.filter(inP),x=>x.concepto))+tbl('Extraordinarios por tipo'+(per?' ('+per+')':''),agrupa(D.extra.filter(inP),x=>x.tipo))}
 
 /* ---------- Fondos, viáticos, trabajadores (jefatura) ---------- */
 const selTrab=()=>`<select name="email" required>${opts(TR().map(u=>[u.id,u.nombre]))}</select>`;
 const sg=n=>(n<0?'−':'')+$$(Math.abs(n));
-function saldos(p){const G=D.gastos.filter(g=>g.estado!='observado'&&(!p||g.proyecto==p)),Fo=D.fondos.filter(f=>!p||f.proyecto==p);
+function saldos(p){const G=D.gastos.filter(g=>g.estado!='observado'&&!g.pago&&(!p||g.proyecto==p)),Fo=D.fondos.filter(f=>!p||f.proyecto==p);
   return TR().map(u=>({u,d:sum(Fo.filter(x=>x.email==u.id)),r:sum(G.filter(x=>x.email==u.id))})).filter(x=>x.d||x.r).map(x=>({...x,s:x.d-x.r}))}
 const etq=s=>s>0?'<span class="est observado">En contra del trabajador</span>':s<0?'<span class="est aprobado">A favor del trabajador</span>':'<span class="est">Cuadrado</span>';
 function vFon(){const p=F.fp||'',a=saldos(p),d=a.reduce((t,x)=>t+x.d,0),r=a.reduce((t,x)=>t+x.r,0);
@@ -165,7 +167,7 @@ function vFon(){const p=F.fp||'',a=saldos(p),d=a.reduce((t,x)=>t+x.d,0),r=a.redu
 <div class="card"><label style="margin-top:0">Ver saldos de</label><select onchange="Fl('fp',this.value)">${opts(PROYECTOS,p,'Todos los proyectos')}</select></div>
 <div class="kpis"><div><b>${$$(d)}</b><span>Total depositado</span></div><div><b>${$$(r)}</b><span>Total rendido</span></div><div><b>${sg(d-r)}</b><span>${d-r>0?'Saldo por rendir (en contra del trabajador)':d-r<0?'Saldo a favor del trabajador':'Saldo cuadrado'}</span></div></div>
 <div class="card"><h2>Saldo por trabajador</h2><div style="overflow-x:auto"><table><tr><th>Trabajador</th><th class="n">Depositado</th><th class="n">Rendido</th><th class="n">Saldo</th><th></th></tr>${a.map(x=>`<tr><td>${esc(x.u.nombre)}</td><td class="n">${$$(x.d)}</td><td class="n">${$$(x.r)}</td><td class="n"><b>${sg(x.s)}</b></td><td>${etq(x.s)}</td></tr>`).join('')||'<tr><td class="muted">Sin movimientos</td></tr>'}</table></div>
-<small class="muted">Saldo = depositado − rendido. No cuenta lo observado. En contra del trabajador: aún tiene dinero por rendir. A favor del trabajador: rindió más de lo depositado y la empresa le debe la diferencia.</small></div>`
+<small class="muted">Saldo = depositado − rendido. No cuenta lo observado ni las compras con tarjeta (no salen del fondo). En contra del trabajador: aún tiene dinero por rendir. A favor del trabajador: rindió más de lo depositado y la empresa le debe la diferencia.</small></div>`
   +lista2(D.fondos.filter(f=>!p||f.proyecto==p),'fondos',x=>`${esc(nom(x.email))} · ${esc(x.proyecto)}`)}
 function vVia(){return `<div class="card"><h2>Valor diario estándar</h2><div class="row"><div><label>Monto por día ($)</label><input id="via" type="number" min="0" value="${VIA}"></div></div><p><button class="sec" onclick="Sv()">Guardar valor</button></p><small class="muted">Es el valor inicial al registrar un viático; en cada viático se puede cambiar.</small></div><form class="card" onsubmit="Sx(event,'viaticos')"><h2>Registrar viático</h2><div class="row"><div><label>Trabajador</label>${selTrab()}</div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
 <div><label>Región</label><select name="region">${opts(REGIONES)}</select></div><div><label>Fecha de inicio</label><input type="date" name="fecha" value="${hoy()}" required></div>
@@ -202,7 +204,7 @@ function buildPdf(J,list,o){
   d.setFont('helvetica','bold');d.setFontSize(10);d.text('Detalle de documentos',M,y);y+=3;
   const TW=104,PX=M+112,PW=W-M-PX,PMH=85;
   for(const g of list){
-    const rows=[['Fecha',g.fecha],['Monto',o.fmt(g.monto)],['Trabajador',g.nombre],['Proyecto / región',(g.proyecto||'')+' / '+(g.region||'')],['Documento',(g.doc||'')+(g.folio?'  N° '+g.folio:'')],['Categoría',(g.categoria||'')+(g.detalle?': '+g.detalle:'')],['Estado',g.estado]];
+    const rows=[['Fecha',g.fecha],['Monto',o.fmt(g.monto)],['Trabajador',g.nombre],['Proyecto / región',(g.proyecto||'')+' / '+(g.region||'')],['Documento',(g.doc||'')+(g.folio?'  N° '+g.folio:'')],...(g.pago?[['Pagado con',g.pago+(g.cuotas?' en '+g.cuotas+(g.cuotas==1?' cuota':' cuotas'):'')]]:[]),['Categoría',(g.categoria||'')+(g.detalle?': '+g.detalle:'')],['Estado',g.estado]];
     if(g.nota)rows.push(['Nota',g.nota]);
     d.setFontSize(9.5);
     const blocks=rows.map(([k,v])=>[k,d.splitTextToSize(String(v??''),TW-32)]);
@@ -233,7 +235,7 @@ window.Pd=async(b,src)=>{
   try{await jsp();
     const L=$('#logo'),fm=(L.src.match(/^data:image\/(\w+)/)||[,'jpeg'])[1].toUpperCase().replace('JPG','JPEG');
     const nm=src=='mis'?myName:(F.t?(D.usuarios.find(u=>u.id==F.t)||{}).nombre:'');
-    const f=[];if(src=='mis')f.push('Trabajador: '+myName);else{if(F.t)f.push('Trabajador: '+nm);if(F.p)f.push('Proyecto: '+F.p);if(F.r)f.push('Región: '+F.r);if(F.e)f.push('Estado: '+F.e);if(F.c)f.push('Categoría: '+F.c);if(F.m)f.push('Mes: '+F.m)}
+    const f=[];if(src=='mis')f.push('Trabajador: '+myName);else{if(F.t)f.push('Trabajador: '+nm);if(F.p)f.push('Proyecto: '+F.p);if(F.r)f.push('Región: '+F.r);if(F.e)f.push('Estado: '+F.e);if(F.c)f.push('Categoría: '+F.c);if(F.mp)f.push('Medio de pago: '+(F.mp=='fondo'?'Fondo / efectivo':F.mp));if(F.m)f.push('Mes: '+F.m)}
     const d=buildPdf(window.jspdf.jsPDF,list,{titulo:'Rendición de gastos',sub:'Generado el '+hoy()+(f.length?' · '+f.join(' · '):' · Todos los documentos'),logo:L.src,logoFmt:fm,logoR:L.naturalWidth/L.naturalHeight,fmt:$$,fecha:hoy()});
     const fn='Rendicion_'+((nm||'Tecmak').normalize('NFD').replace(/[^\w]+/g,'_').replace(/^_+|_+$/g,''))+'_'+(F.m||hoy())+'.pdf';
     d.save(fn);toDrive({accion:'pdf',archivo:fn,pdf:d.output('datauristring').split(',')[1]});
@@ -310,8 +312,8 @@ window.Xm=()=>{const m=F.mm||hoy().slice(0,7),{rows,tot,sinT,viTot,renTot,exTot,
     ...fiRows.map(([k,v])=>E('Gasto fijo: '+k,v)),
     E('MONTO FINAL DEL MES',viTot+renTot+exTot+fiTot)];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='tecmak_mensual_'+m+'.csv';a.click()};
-window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Detalle','Folio','Monto','Estado','Nota'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.detalle,g.folio,g.monto,g.estado,g.nota])].map(r=>r.map(q).join(';')).join('\r\n');
+window.Xp=t=>{const h=['Fecha','Trabajador','Proyecto','Región','Documento','Categoría','Detalle','Folio','Monto','Estado','Nota','Medio de pago','Cuotas'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[h,...LAST.map(g=>[g.fecha,g.nombre,g.proyecto,g.region,g.doc,g.categoria,g.detalle,g.folio,g.monto,g.estado,g.nota,g.pago||'Fondo / efectivo',g.cuotas||''])].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='tecmak_'+(t=='Todos'?'documentos':t.toLowerCase()+'s')+'_'+hoy()+'.csv';a.click()};
 function vTra(){return `<form class="card" onsubmit="St(event)"><h2>Agregar trabajador</h2><div class="row"><div><label>RUT</label><input name="rut" placeholder="12.345.678-9" required></div><div><label>Nombre</label><input name="nombre" required></div><div><label>Cargo</label><input name="cargo"></div><div><label>Clave inicial (opcional)</label><input name="clave" minlength="6" placeholder="Vacío = su RUT sin puntos y con guion"></div><div><label>Acceso</label><select name="rol">${opts(ROLES)}</select></div></div><p><button>Crear acceso</button></p><small class="muted">Si dejas la clave vacía, será su RUT sin puntos y con guion (ej. 12345678-5). Entrega al trabajador su RUT y su clave. Si el RUT ya existe, la clave no cambia.</small></form>
 <div class="card">${D.usuarios.map(u=>`<div class="it"><div style="flex:1"><b>${esc(u.nombre)}</b><br><small>${esc(u.rut||'')} ${u.cargo?'· '+esc(u.cargo):''}</small></div><select onchange="Rl('${esc(u.id)}',this.value)">${ROLES.map(([k,l])=>`<option value="${k}" ${(u.rol||'trabajador')==k?'selected':''}>${l}</option>`).join('')}</select> <button class="sec" onclick="Ex('usuarios','${esc(u.id)}')">Quitar acceso</button></div>`).join('')||'<p class="muted">Aún no hay trabajadores.</p>'}</div>`}
