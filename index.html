@@ -94,12 +94,12 @@ onAuthStateChanged(auth,async u=>{
 });
 $('#out').onclick=()=>signOut(auth);
 
-const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['ren','Rendición (PDF)'],['res','Resumen'],['men','Mensual'],['fon','Fondos y saldos'],['via','Viáticos'],['ext','Extraordinarios'],['fij','Gastos fijos'],['tra','Trabajadores']]:[['car','Cargar gasto'],['tar','Compra con tarjeta'],['mis','Mis gastos']];
+const TABS=()=>admin?[['bol','Boletas'],['fac','Facturas'],['tc','Compras con tarjeta'],['ren','Rendición (PDF)'],['res','Resumen'],['men','Mensual'],['fon','Fondos y saldos'],['via','Viáticos'],['fe','Fijos y extraordinarios'],['tra','Trabajadores']]:[['car','Cargar gasto'],['tar','Compra con tarjeta'],['mis','Mis gastos']];
 function draw(){
   $('#nav').innerHTML=TABS().map(([k,l])=>`<button class="${k==tab?'on':''}" onclick="T('${k}')">${l}</button>`).join('')+(canAdm&&canTrab?`<button class="sec" onclick="Sw()">${admin?'Ir a mi panel de trabajador':'Ir al panel de administrador'}</button>`:'');
-  $('#app').innerHTML=({car:()=>vCar(),tar:()=>vCar(true),mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),ren:()=>vLista('Todos'),res:vRes,men:vMen,fon:vFon,via:vVia,ext:vExt,fij:vFij,tra:vTra})[tab]();
+  $('#app').innerHTML=({car:()=>vCar(),tar:()=>vCar(true),mis:vMis,bol:()=>vLista('Boleta'),fac:()=>vLista('Factura'),tc:()=>vLista('Todos',true),fe:vFE,ren:()=>vLista('Todos'),res:vRes,men:vMen,fon:vFon,via:vVia,ext:vExt,fij:vFij,tra:vTra})[tab]();
 }
-window.T=k=>{tab=k;draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
+window.T=k=>{tab=k;if(k=='tc'&&F.mp=='fondo')F.mp='';draw()};window.Sw=async()=>{admin=!admin;tab=admin?'bol':'car';F={};await load();draw()};window.Fl=(k,v)=>{F[k]=v;draw()};
 window.Z=id=>{$('#lb img').src=D.gastos.find(g=>g.id==id).foto;$('#lb').style.display='flex'};
 
 /* ---------- Trabajador ---------- */
@@ -132,15 +132,15 @@ function items(a,adm){return `<div class="card">${a.map(g=>`<div class="it"><img
 ${adm?`<div class="acts"><button class="ok" onclick="Es('${g.id}','aprobado')">Aprobar</button><button class="bad" onclick="Es('${g.id}','observado')">Observar</button><button class="sec" onclick="El('${g.id}')">Eliminar</button></div>`:''}</div></div>`).join('')||'<p class="muted">Aún no hay gastos cargados.</p>'}</div>`}
 window.Es=async(id,estado)=>{await updateDoc(doc(db,'gastos',id),{estado});toDrive({accion:'estado',id,estado});await load();draw()};
 window.El=async id=>{if(confirm('¿Eliminar este gasto?')){await deleteDoc(doc(db,'gastos',id));toDrive({accion:'estado',id,estado:'eliminado'});await load();draw()}};
-function vLista(tipo){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c)&&(!F.mp||(F.mp=='fondo'?!g.pago:g.pago==F.mp)));LAST=a;
+function vLista(tipo,st){const a=D.gastos.filter(g=>(tipo=='Todos'||g.doc==tipo)&&(!F.t||g.email==F.t)&&(!F.p||g.proyecto==F.p)&&(!F.r||g.region==F.r)&&(!F.e||g.estado==F.e)&&(!F.m||g.fecha.startsWith(F.m))&&(!F.c||g.categoria==F.c)&&(st?(g.pago&&(!F.mp||F.mp==g.pago)):(!F.mp||(F.mp=='fondo'?!g.pago:g.pago==F.mp))));LAST=a;
   return `<div class="card"><div class="row"><div><label>Trabajador</label><select onchange="Fl('t',this.value)">${opts(TR().map(u=>[u.id,u.nombre]),F.t,'Todos')}</select></div>
 <div><label>Proyecto</label><select onchange="Fl('p',this.value)">${opts(PROYECTOS,F.p,'Todos')}</select></div>
 <div><label>Región</label><select onchange="Fl('r',this.value)">${opts(REGIONES,F.r,'Todas')}</select></div>
 <div><label>Estado</label><select onchange="Fl('e',this.value)">${opts(['pendiente','aprobado','observado'],F.e,'Todos')}</select></div>
 <div><label>Categoría</label><select onchange="Fl('c',this.value)">${opts(CATEGORIAS,F.c,'Todas')}</select></div>
-<div><label>Medio de pago</label><select onchange="Fl('mp',this.value)">${opts([['fondo','Fondo / efectivo'],['Tarjeta crédito','Tarjeta de crédito'],['Tarjeta débito','Tarjeta de débito']],F.mp,'Todos')}</select></div>
+<div><label>Medio de pago</label><select onchange="Fl('mp',this.value)">${opts(st?[['Tarjeta crédito','Tarjeta de crédito'],['Tarjeta débito','Tarjeta de débito']]:[['fondo','Fondo / efectivo'],['Tarjeta crédito','Tarjeta de crédito'],['Tarjeta débito','Tarjeta de débito']],F.mp,'Todos')}</select></div>
 <div><label>Mes</label><input type="month" value="${F.m||''}" onchange="Fl('m',this.value)"></div></div></div>
-<div class="kpis"><div><b>${a.length}</b><span>${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div><div><b>${$$(sum(a))}</b><span>Total ${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div></div><p><button onclick="Pd(this)">Descargar PDF con fotos</button> <button class="sec" onclick="Xp('${tipo}')">Descargar planilla (CSV)</button></p>`+items(a,true)}
+<div class="kpis"><div><b>${a.length}</b><span>${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div><div><b>${$$(sum(a))}</b><span>Total ${tipo=='Todos'?'documentos':tipo.toLowerCase()+'s'}</span></div></div><p><button onclick="Pd(this)">Descargar PDF con fotos</button> <button class="sec" onclick="Xp('${tipo}')">Descargar planilla (CSV)</button></p>`+(st?tbl('Quién subió compras con tarjeta (cantidad y total)',agrupa(a,g=>g.nombre||'—').map(q=>[q[0]+' ('+a.filter(g=>(g.nombre||'—')==q[0]).length+')',q[1]])):'')+items(a,true)}
 
 /* ---------- Resumen ---------- */
 function agrupa(a,k){const m={};a.forEach(x=>m[k(x)]=(m[k(x)]||0)+(+x.monto||0));return Object.entries(m).sort((x,y)=>y[1]-x[1])}
@@ -271,6 +271,35 @@ ${res?`<div class="card"><h2>Por concepto</h2><div style="overflow-x:auto"><tabl
 window.Xf=()=>{const a=fijosF(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const f=[['Fecha de pago','Concepto','Detalle','Proveedor','Proyecto','Monto','Registrado por'],...a.map(x=>[x.fecha,x.concepto,x.detalle||'',x.proveedor||'',x.proyecto||'',x.monto,x.creadoPor||''])];
   const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));l.download='tecmak_gastos_fijos_'+(F.fm||'todos')+'.csv';l.click()};
+/* ---------- Gastos fijos + extraordinarios en una sola pestaña (solo administrador) ---------- */
+function vFE(){const aviso=(ERR.gastosfijos||ERR.extraordinarios)?'<div class="card"><b>No se pudo leer una de estas secciones.</b> Publica las reglas de Firestore actualizadas y recarga.</div>':'';
+  const m=F.xm||'',c=F.xc||'',all=[...D.fijos.map(x=>({...x,_c:'gastosfijos'})),...D.extra.map(x=>({...x,_c:'extraordinarios'}))].sort((x,y)=>(y.fecha||'').localeCompare(x.fecha||'')),
+  a=all.filter(x=>(!m||(x.fecha||'').startsWith(m))&&(!c||(c=='fijo'?x._c=='gastosfijos':x._c=='extraordinarios'))),
+  tf=sum(a.filter(x=>x._c=='gastosfijos')),te=sum(a.filter(x=>x._c=='extraordinarios')),
+  por=agrupa(a,x=>x._c=='gastosfijos'?'Fijo · '+x.concepto:'Extraordinario · '+x.tipo);LASTFE=a;
+  return aviso+`<form class="card" id="fe" onsubmit="Sfe(event)"><h2>Registrar gasto fijo o extraordinario</h2><div class="row"><div><label>Clase</label><select name="clase" onchange="Fc(this.value)"><option value="fijo">Gasto fijo (arriendos y servicios)</option><option value="extra">Gasto extraordinario</option></select></div>
+<div><label>Ítem</label><select name="rubro">${opts(CONCEPTOS)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div>
+<div><label>Proyecto / centro de costo</label><select name="proyecto">${opts(['General',...PROYECTOS])}</select></div>
+<div id="feT" style="display:none"><label>Trabajador (opcional)</label><select name="email"><option value="">— Ninguno —</option>${opts(TR().map(u=>[u.id,u.nombre]))}</select></div>
+<div><label id="feL">Proveedor (opcional)</label><input name="tercero" maxlength="80" placeholder="Ej.: arrendador, empresa, tercero"></div></div>
+<label>Detalle <span id="feD">(obligatorio si el ítem es Otro)</span></label><input name="detalle" maxlength="160" placeholder="Ej.: arriendo bodega de noviembre"><p><button>Guardar</button></p><small class="muted">Los gastos fijos se pueden respaldar solo con el comprobante de depósito. Puedes elegir cualquier fecha, también anteriores.</small></form>
+<div class="card"><div class="row"><div><label style="margin-top:0">Mes (vacío = todos)</label><input type="month" value="${m}" onchange="Fl('xm',this.value)"></div><div><label style="margin-top:0">Clase</label><select onchange="Fl('xc',this.value)">${opts([['fijo','Gastos fijos'],['extra','Extraordinarios']],c,'Todos')}</select></div></div></div>
+<div class="kpis"><div><b>${$$(tf+te)}</b><span>Total${m?' del mes':''}</span></div><div><b>${$$(tf)}</b><span>Gastos fijos</span></div><div><b>${$$(te)}</b><span>Extraordinarios</span></div><div><b>${a.length}</b><span>Registros</span></div></div>
+${por.length?tbl('Por ítem',por):''}
+<p><button class="sec" onclick="Xfe()">Descargar planilla (CSV)</button></p>
+<div class="card">${a.map(x=>`<div class="it"><div style="flex:1"><b>${$$(x.monto)}</b> <small>${x.fecha}</small> <span class="est">${x._c=='gastosfijos'?'Fijo':'Extraordinario'}</span><br>${x._c=='gastosfijos'?`${esc(x.concepto)}${x.detalle?': '+esc(x.detalle):''} · ${esc(x.proyecto||'General')}${x.proveedor?' · '+esc(x.proveedor):''}`:`${esc(x.tipo)} · ${esc(x.proyecto||'General')} · ${x.email?esc(nom(x.email)):esc(x.beneficiario||'Sin beneficiario')}<br>${esc(x.detalle)}`}</div><button class="sec" onclick="Ex('${x._c}','${x.id}')">Eliminar</button></div>`).join('')||'<p class="muted">Sin registros.</p>'}</div>`}
+let LASTFE=[];
+window.Fc=c=>{const f=$('#fe'),fijo=c=='fijo';f.querySelector('[name=rubro]').innerHTML=opts(fijo?CONCEPTOS:TIPOS_EXT);$('#feT').style.display=fijo?'none':'block';if(fijo)f.querySelector('[name=email]').value='';$('#feL').textContent=fijo?'Proveedor (opcional)':'Beneficiario (si no es trabajador)';$('#feD').textContent=fijo?'(obligatorio si el ítem es Otro)':'(obligatorio: ¿qué se pagó y por qué?)'};
+window.Sfe=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),fijo=f.clase=='fijo',det=(f.detalle||'').trim(),ter=(f.tercero||'').trim();
+  if(fijo&&f.rubro=='Otro'&&!det)return alert('Escribe el detalle cuando el ítem es Otro.');
+  if(!fijo&&!det)return alert('Escribe qué se pagó y por qué.');
+  const v={fecha:f.fecha,monto:+f.monto,proyecto:f.proyecto,detalle:det,creadoPor:myName,creado:Date.now()};
+  if(fijo){v.concepto=f.rubro;v.proveedor=ter}else{v.tipo=f.rubro;v.email=f.email||'';v.beneficiario=v.email?'':ter}
+  await addDoc(collection(db,fijo?'gastosfijos':'extraordinarios'),v);await load();draw()};
+window.Xfe=()=>{const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const f=[['Clase','Fecha','Ítem','Detalle','Proveedor / beneficiario','Trabajador','Proyecto','Monto','Registrado por'],...LASTFE.map(x=>x._c=='gastosfijos'?['Fijo',x.fecha,x.concepto,x.detalle||'',x.proveedor||'','',x.proyecto||'',x.monto,x.creadoPor||'']:['Extraordinario',x.fecha,x.tipo,x.detalle||'',x.beneficiario||'',x.email?nom(x.email):'',x.proyecto||'',x.monto,x.creadoPor||''])];
+  const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+f.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));l.download='tecmak_fijos_extraordinarios_'+(F.xm||'todos')+'.csv';l.click()};
+
 /* ---------- Resumen mensual (liquidaciones) ---------- */
 const mesDias=(x,m)=>{const [y,mo,d]=String(x.fecha||'').split('-').map(Number);let n=0;for(let i=0;i<(+x.dias||0);i++){if(new Date(Date.UTC(y,mo-1,d+i)).toISOString().slice(0,7)==m)n++}return n};
 const tarifa=x=>+x.tarifa||(+x.monto||0)/(+x.dias||1);
