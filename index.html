@@ -243,7 +243,7 @@ window.Pd=async(b,src)=>{
   b.disabled=false;b.textContent=t0};
 
 /* ---------- Gastos extraordinarios / pagos sin justificar (solo administrador) ---------- */
-const TIPOS_EXT=["Pago sin justificar","Gasto extraordinario","Otro"];
+const TIPOS_EXT=["Alojamiento / arriendo de cabaña","Pago sin justificar","Gasto extraordinario","Otro"];
 function vExt(){const aviso=ERR.extraordinarios?'<div class="card"><b>No se pudo leer esta sección.</b> Publica las reglas de Firestore actualizadas y recarga.</div>':'';const m=F.xm||'',a=D.extra.filter(x=>!m||(x.fecha||'').startsWith(m)),t=a.reduce((s,x)=>s+(+x.monto||0),0);
   return aviso+`<form class="card" onsubmit="Sx(event,'extraordinarios')"><h2>Registrar gasto extraordinario</h2><div class="row"><div><label>Tipo</label><select name="tipo">${opts(TIPOS_EXT)}</select></div><div><label>Monto ($)</label><input name="monto" type="number" min="1" required></div><div><label>Fecha</label><input type="date" name="fecha" value="${hoy()}" required></div><div><label>Proyecto</label><select name="proyecto">${opts(PROYECTOS)}</select></div>
 <div><label>Trabajador (opcional)</label><select name="email"><option value="">— Ninguno —</option>${opts(TR().map(u=>[u.id,u.nombre]))}</select></div><div><label>Beneficiario (si no es trabajador)</label><input name="beneficiario" maxlength="80" placeholder="Ej.: proveedor, tercero"></div></div>
